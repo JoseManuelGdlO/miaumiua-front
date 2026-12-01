@@ -619,13 +619,13 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
               <SelectItem value="distancia" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>Más rápida</span>
-                  <span className="text-xs text-muted-foreground">Una cadena desde la bodega, sin mirar la hora.</span>
+                  <span className="text-xs text-muted-foreground">Empieza por el pedido más cercano a la bodega y termina una zona antes de saltar a la siguiente.</span>
                 </span>
               </SelectItem>
               <SelectItem value="circular" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>En círculo</span>
-                  <span className="text-xs text-muted-foreground">Sale de la bodega y da la vuelta por el ángulo de los pedidos. El último es el más cercano a la bodega, no el del otro lado de la ciudad.</span>
+                  <span className="text-xs text-muted-foreground">El primer pedido es el más cercano a la bodega. Recorre cada zona junta, da la vuelta y no cierra al otro lado de la ciudad.</span>
                 </span>
               </SelectItem>
             </SelectContent>
@@ -729,8 +729,9 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
           <Sparkles className="h-4 w-4" />
           <AlertDescription className="text-sm">
             <strong>¿Cómo funciona?</strong> Geocodifica las direcciones y arma el orden con la opción elegida.
-            Más rápida encadena desde la bodega por cercanía. Por horario pone la mañana antes que la tarde.
-            En círculo recorre los pedidos alrededor de la bodega y deja al final el que queda junto a ella.
+            Más rápida empieza en el pedido más cercano a la bodega y no sale de una zona hasta acabarla.
+            En círculo hace lo mismo dando la vuelta, para que el cierre no quede al otro lado de la ciudad.
+            Por horario pone la mañana antes que la tarde.
           </AlertDescription>
         </Alert>
       </CardContent>
