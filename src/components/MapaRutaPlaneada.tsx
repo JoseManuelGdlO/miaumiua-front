@@ -17,6 +17,18 @@ type Parada = {
 };
 type Stop = { parada: Parada; punto: Punto; orden: number };
 
+function lejos(a: Punto, b: Punto) {
+  return Math.hypot(a.lat - b.lat, a.lng - b.lng) > 0.0015;
+}
+
+function conBodega(path: Punto[], bodega: Punto | null) {
+  if (!bodega || !path.length) return path;
+  const out = path.slice();
+  if (lejos(out[0], bodega)) out.unshift(bodega);
+  if (lejos(out[out.length - 1], bodega)) out.push(bodega);
+  return out;
+}
+
 function puntoDe(parada: Parada): Punto | null {
   const lat = Number(parada.lat);
   const lng = Number(parada.lng);
@@ -74,6 +86,7 @@ export function MapaRutaPlaneada({
   const [buscando, setBuscando] = useState(false);
   const [stops, setStops] = useState<Stop[]>([]);
   const [bodega, setBodega] = useState<Punto | null>(null);
+  const [trazo, setTrazo] = useState<Punto[] | null>(null);
   const clave = paradas.map((parada) => `${parada.orden_entrega}:${parada.lat},${parada.lng}:${parada.direccion || ""}`).join("|");
 
   useEffect(() => {
@@ -154,10 +167,55 @@ export function MapaRutaPlaneada({
     };
   }, [key, apagada, bodegaDireccion, ciudad]);
 
-  const path = polylineEncoded
-    ? decodePolyline(polylineEncoded)
-    : [...(bodega ? [bodega] : []), ...stops.map((row) => row.punto)];
-  const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}|${polylineEncoded || ""}`;
+  const base = trazo?.length
+    ? trazo
+    : polylineEncoded
+      ? decodePolyline(polylineEncoded)
+      : stops.map((row) => row.punto);
+  const path = conBodega(base, bodega);
+  const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}|${trazo?.length || 0}|${polylineEncoded || ""}`;
+
+  useEffect(() => {
+    if (!bodega || stops.length === 0 || !key || apagada) {
+      setTrazo(null);
+      return;
+    }
+    // shortcut: Directions admite 25 paradas; con más, el cierre a bodega es en línea recta
+    if (stops.length > 25) {
+      setTrazo(null);
+      return;
+    }
+    let vivo = true;
+    void loadMaps(key).then(() => {
+      const maps = mapsApi() as {
+        DirectionsService?: new () => {
+          route: (
+            req: Record<string, unknown>,
+            cb: (res: { routes?: Array<{ overview_path?: Array<{ lat: () => number; lng: () => number }> }> } | null, status: string) => void,
+          ) => void;
+        };
+        TravelMode?: { DRIVING: string };
+      } | null;
+      if (!vivo || !maps?.DirectionsService) return;
+      const svc = new maps.DirectionsService();
+      svc.route({
+        origin: bodega,
+        destination: bodega,
+        waypoints: stops.map((row) => ({ location: row.punto, stopover: true })),
+        travelMode: maps.TravelMode?.DRIVING || "DRIVING",
+        optimizeWaypoints: false,
+      }, (result, status) => {
+        if (!vivo) return;
+        const overview = status === "OK" ? result?.routes?.[0]?.overview_path : null;
+        setTrazo(overview?.length ? overview.map((p) => ({ lat: p.lat(), lng: p.lng() })) : null);
+      });
+    }).catch(() => {
+      if (vivo) setTrazo(null);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [key, apagada, bodega, stops]);
 
   useEffect(() => {
     if (!key || apagada || stops.length === 0) return;
