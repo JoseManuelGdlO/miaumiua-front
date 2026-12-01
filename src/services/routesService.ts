@@ -164,6 +164,7 @@ export interface AvailableOrder {
   fecha_pedido?: string;
   fecha_entrega?: string;
   horario_preferente?: string | null;
+  notas?: string | null;
   cliente?: {
     id: number;
     nombre_completo: string;

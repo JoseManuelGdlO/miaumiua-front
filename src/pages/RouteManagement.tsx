@@ -869,9 +869,13 @@ const RouteManagement = () => {
               products: 'Productos',
               total: order.total,
               horario: order.horario_preferente,
-                coordinates: order.cliente?.lat && order.cliente?.lng 
-                  ? { lat: order.cliente.lat, lng: order.cliente.lng }
-                  : { lat: 0, lng: 0 }, // Se geocodificará automáticamente
+                coordinates: (() => {
+                  const pin = String(order.notas || "").match(/^pin:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+                  if (pin) return { lat: Number(pin[1]), lng: Number(pin[2]) };
+                  return order.cliente?.lat && order.cliente?.lng
+                    ? { lat: order.cliente.lat, lng: order.cliente.lng }
+                    : { lat: 0, lng: 0 };
+                })(),
               route: null,
               driver: null
               };
@@ -926,8 +930,9 @@ const RouteManagement = () => {
                       const pedidosToAssign = orders.map((order, index) => {
                         // Obtener coordenadas del pedido original desde availableOrders
                         const originalOrder = availableOrders.find(o => o.id === order.id);
-                        const lat = originalOrder?.cliente?.lat || order.coordinates?.lat;
-                        const lng = originalOrder?.cliente?.lng || order.coordinates?.lng;
+                        const pin = String(originalOrder?.notas || "").match(/^pin:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+                        const lat = pin ? Number(pin[1]) : (originalOrder?.cliente?.lat || order.coordinates?.lat);
+                        const lng = pin ? Number(pin[2]) : (originalOrder?.cliente?.lng || order.coordinates?.lng);
                         
                         const pedidoData: any = {
                           fkid_pedido: typeof order.id === 'string' ? parseInt(order.id) : order.id,
