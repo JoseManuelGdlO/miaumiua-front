@@ -217,7 +217,7 @@ export interface AssignOrdersToRouteData {
     link_ubicacion?: string;
     notas_entrega?: string;
   }>;
-  prioridad?: 'hora' | 'distancia';
+  prioridad?: 'hora' | 'distancia' | 'circular';
   cierre?: 'ultima' | 'bodega';
 }
 

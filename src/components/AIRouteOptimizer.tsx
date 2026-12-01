@@ -366,7 +366,7 @@ interface AIRouteOptimizerProps {
   date: string;
   driversAvailable: number;
   drivers?: { id: number; nombre_completo: string }[];
-  onRoutesGenerated: (routes: { [key: string]: Order[] }, opts?: { driverId?: number; prioridad?: 'hora' | 'distancia'; cierre?: 'ultima' | 'bodega' }) => void;
+  onRoutesGenerated: (routes: { [key: string]: Order[] }, opts?: { driverId?: number; prioridad?: 'hora' | 'distancia' | 'circular'; cierre?: 'ultima' | 'bodega' }) => void;
 }
 
 const UN_SOLO_HASTA = 8;
@@ -382,7 +382,7 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
 }) => {
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [driverId, setDriverId] = useState("auto");
-  const [prioridad, setPrioridad] = useState<'hora' | 'distancia'>('distancia');
+  const [prioridad, setPrioridad] = useState<'hora' | 'distancia' | 'circular'>('distancia');
   const [cierre, setCierre] = useState<'ultima' | 'bodega'>('bodega');
   const [error, setError] = useState("");
   const [lastOptimization, setLastOptimization] = useState<{
@@ -605,9 +605,9 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
         </div>
         <div className="space-y-2">
           <Label>Cómo armar la ruta</Label>
-          <Select value={prioridad} onValueChange={(value) => setPrioridad(value === 'distancia' ? 'distancia' : 'hora')}>
+          <Select value={prioridad} onValueChange={(value) => setPrioridad(value === 'hora' ? 'hora' : value === 'circular' ? 'circular' : 'distancia')}>
             <SelectTrigger>
-              <span>{prioridad === 'distancia' ? 'Más rápida' : 'Por horario'}</span>
+              <span>{prioridad === 'distancia' ? 'Más rápida' : prioridad === 'circular' ? 'En círculo' : 'Por horario'}</span>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="hora" className="items-start whitespace-normal py-2">
@@ -620,6 +620,12 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
                 <span className="flex flex-col gap-0.5">
                   <span>Más rápida</span>
                   <span className="text-xs text-muted-foreground">Una cadena desde la bodega, sin mirar la hora.</span>
+                </span>
+              </SelectItem>
+              <SelectItem value="circular" className="items-start whitespace-normal py-2">
+                <span className="flex flex-col gap-0.5">
+                  <span>En círculo</span>
+                  <span className="text-xs text-muted-foreground">Sale de la bodega y da la vuelta por el ángulo de los pedidos. El último es el más cercano a la bodega, no el del otro lado de la ciudad.</span>
                 </span>
               </SelectItem>
             </SelectContent>
@@ -722,9 +728,9 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
         <Alert>
           <Sparkles className="h-4 w-4" />
           <AlertDescription className="text-sm">
-            <strong>¿Cómo funciona?</strong> El sistema geocodifica las direcciones, calcula distancias reales 
-            usando Google Maps, agrupa pedidos cercanos geográficamente y optimiza el orden de entrega 
-            usando algoritmos de optimización de rutas para minimizar distancias y tiempo de viaje.
+            <strong>¿Cómo funciona?</strong> Geocodifica las direcciones y arma el orden con la opción elegida.
+            Más rápida encadena desde la bodega por cercanía. Por horario pone la mañana antes que la tarde.
+            En círculo recorre los pedidos alrededor de la bodega y deja al final el que queda junto a ella.
           </AlertDescription>
         </Alert>
       </CardContent>
