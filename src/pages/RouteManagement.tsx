@@ -882,9 +882,9 @@ const RouteManagement = () => {
                 coordinates: (() => {
                   const pin = String(order.notas || "").match(/^pin:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
                   if (pin) return { lat: Number(pin[1]), lng: Number(pin[2]) };
-                  return order.cliente?.lat && order.cliente?.lng
-                    ? { lat: order.cliente.lat, lng: order.cliente.lng }
-                    : { lat: 0, lng: 0 };
+                  const lat = Number(order.cliente?.lat);
+                  const lng = Number(order.cliente?.lng);
+                  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : { lat: 0, lng: 0 };
                 })(),
               route: null,
               driver: null
@@ -941,21 +941,16 @@ const RouteManagement = () => {
                         // Obtener coordenadas del pedido original desde availableOrders
                         const originalOrder = availableOrders.find(o => o.id === order.id);
                         const pin = String(originalOrder?.notas || "").match(/^pin:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
-                        const lat = pin ? Number(pin[1]) : (originalOrder?.cliente?.lat || order.coordinates?.lat);
-                        const lng = pin ? Number(pin[2]) : (originalOrder?.cliente?.lng || order.coordinates?.lng);
+                        const lat = pin ? Number(pin[1]) : Number(originalOrder?.cliente?.lat ?? order.coordinates?.lat);
+                        const lng = pin ? Number(pin[2]) : Number(originalOrder?.cliente?.lng ?? order.coordinates?.lng);
                         
                         const pedidoData: any = {
                           fkid_pedido: typeof order.id === 'string' ? parseInt(order.id) : order.id,
                           orden_entrega: index + 1
                         };
                         
-                        // Solo agregar lat/lng si existen y son válidos
-                        if (lat !== undefined && lat !== null && lat !== 0) {
-                          pedidoData.lat = parseFloat(lat.toString());
-                        }
-                        if (lng !== undefined && lng !== null && lng !== 0) {
-                          pedidoData.lng = parseFloat(lng.toString());
-                        }
+                        if (Number.isFinite(lat) && lat !== 0) pedidoData.lat = lat;
+                        if (Number.isFinite(lng) && lng !== 0) pedidoData.lng = lng;
                         
                         // Solo agregar link si hay coordenadas válidas
                         if (lat && lng && lat !== 0 && lng !== 0) {

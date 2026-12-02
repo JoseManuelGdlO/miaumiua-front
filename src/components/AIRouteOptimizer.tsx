@@ -60,6 +60,13 @@ function estadoParaGeo(nombre?: string, departamento?: string) {
   return dep;
 }
 
+function puntoNumero(raw?: { lat?: unknown; lng?: unknown } | null): Coordinates | null {
+  const lat = Number(raw?.lat);
+  const lng = Number(raw?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  return { lat, lng };
+}
+
 function esCentroCiudad(coords?: Coordinates | null) {
   if (!coords) return false;
   return Math.abs(coords.lat - 24.0277) < 0.0003 && Math.abs(coords.lng + 104.6532) < 0.0003;
@@ -413,11 +420,11 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
       // Paso 0: Geocodificar la dirección de la bodega (punto de inicio)
       const estado = estadoParaGeo(cityInfo.nombre, cityInfo.departamento);
       const { streetAddress } = parseAddressParts(cityInfo.direccion_operaciones);
-      const warehouseCoords = await ubicarDireccion({
+      const warehouseCoords = puntoNumero(await ubicarDireccion({
         address: streetAddress || cityInfo.direccion_operaciones,
         ciudad: cityInfo.nombre,
         estado,
-      });
+      }));
 
       if (!warehouseCoords) {
         throw new Error(`No se pudo ubicar la bodega (${cityInfo.direccion_operaciones}, ${cityInfo.nombre}). Revisa ese dato en Ciudades.`);
@@ -428,8 +435,8 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
       const sinUbicar: string[] = [];
 
       for (const order of orders) {
-        let coords = order.coordinates;
-        if (!coords || (coords.lat === 0 && coords.lng === 0) || esCentroCiudad(coords)) {
+        let coords = puntoNumero(order.coordinates);
+        if (!coords || esCentroCiudad(coords)) {
           const { streetAddress, colonia, codigo_postal } = parseAddressParts(order.address);
           const geocoded = await ubicarDireccion({
             address: streetAddress || order.address,
@@ -438,7 +445,7 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
             codigo_postal,
             estado: estadoParaGeo(order.ciudad || cityInfo.nombre, order.estado),
           });
-          coords = geocoded || undefined;
+          coords = puntoNumero(geocoded);
         }
         if (!coords || esCentroCiudad(coords)) {
           sinUbicar.push(order.orderNumber || String(order.id));
@@ -561,7 +568,7 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
 
     } catch (error) {
       console.error('Error optimizando rutas:', error);
-      setError(`Error al optimizar rutas: ${error instanceof Error ? error.message : 'Error desconocido'}`);
+      setError(error instanceof Error ? error.message : "No se pudo optimizar la ruta.");
     } finally {
       setIsOptimizing(false);
     }
