@@ -347,13 +347,16 @@ export async function compareOneVsTwoDrivers(
   locations: Location[]
 ): Promise<ComparisonResult> {
   if (locations.length < 2) {
-    throw new Error('Need at least 1 depot + 1 stop');
+    throw new Error('Hace falta la bodega y al menos un pedido con ubicación.');
   }
 
-  // Validate that all locations have coordinates
   for (let i = 0; i < locations.length; i++) {
-    if (typeof locations[i].lat !== 'number' || typeof locations[i].lng !== 'number') {
-      throw new Error(`Location ${i} must have valid lat/lng coordinates`);
+    const loc = locations[i];
+    loc.lat = Number(loc.lat);
+    loc.lng = Number(loc.lng);
+    if (!Number.isFinite(loc.lat) || !Number.isFinite(loc.lng)) {
+      const quien = i === 0 ? 'la bodega' : (loc.label || loc.address || `el pedido ${i}`);
+      throw new Error(`No se pudo armar la ruta: ${quien} no tiene coordenadas numéricas. Revisa la dirección o el pin del cliente.`);
     }
   }
 
