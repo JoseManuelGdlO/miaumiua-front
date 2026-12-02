@@ -26,7 +26,7 @@ import { ordersService, CreateOrderData, VENTANAS_ENTREGA, type VentanaEntrega }
 import { clientesService, Cliente } from "@/services/clientesService";
 import { citiesService, type City } from "@/services/citiesService";
 import { Inventario, precioLista } from "@/services/inventariosService";
-import { promotionsService, Promotion } from "@/services/promotionsService";
+import { promotionsService, Promotion, montoDePromo, avisoPromo } from "@/services/promotionsService";
 import ProductSelector from "@/components/ui/ProductSelector";
 import PackageSelector from "@/components/ui/PackageSelector";
 import PromotionSelector from "@/components/ui/PromotionSelector";
@@ -73,19 +73,6 @@ function money(n: number) {
 
 function lineTotal(cantidad: number, precio: number, descuento: number) {
   return cantidad * Number(precio || 0) * (1 - Number(descuento || 0) / 100);
-}
-
-function montoPromo(promo: Promotion | null, subtotal: number) {
-  if (!promo || subtotal <= 0) return 0;
-  if (promo.compra_minima && subtotal < Number(promo.compra_minima)) return 0;
-  let monto = 0;
-  if (promo.tipo_promocion === "porcentaje" || promo.tipo_promocion === "descuento_especial") {
-    monto = subtotal * (Number(promo.valor_descuento) / 100);
-  } else if (promo.tipo_promocion === "monto_fijo") {
-    monto = Number(promo.valor_descuento);
-  }
-  if (promo.descuento_maximo) monto = Math.min(monto, Number(promo.descuento_maximo));
-  return Math.round(Math.min(monto, subtotal) * 100) / 100;
 }
 
 const EMPTY_ORDER_FORM = {
@@ -278,12 +265,9 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
         direccion_entrega: cliente.direccion_entrega || "",
         codigo_postal: (cliente.direccion_entrega || "").match(/\b(\d{5})\b/)?.[1] || prev.codigo_postal,
       }));
-      if (cliente.es_distribuidor) {
-        void promotionsService.paraCliente(cliente.telefono).then((response) => {
-          const promo = response.data?.promotion;
-          if (promo) handlePromotionSelect(promo);
-        }).catch(() => {});
-      }
+      void promotionsService.paraCliente(cliente.telefono).then((response) => {
+        handlePromotionSelect(response.data?.promotion || null);
+      }).catch(() => {});
       void ordersService.getOrdersByClient(cliente.id).then((response) => {
         const previas = (response.data?.pedidos || []).map((row) => row.direccion_entrega).filter(Boolean);
         const unicas = [...new Set([cliente.direccion_entrega || "", ...previas].map((row) => row.trim()).filter((row) => row.length >= 10))];
@@ -550,7 +534,11 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
     0
   );
   const subtotal = subtotalProductos + subtotalPaquetes;
-  const descuentoPromo = montoPromo(selectedPromotion, subtotal);
+  const descuentoPromo = montoDePromo(selectedPromotion, subtotal, products.map((p) => ({
+    fkid_producto: p.fkid_producto,
+    cantidad: p.cantidad,
+    precio_total: lineTotal(p.cantidad, Number(p.precio_unidad || 0), p.descuento_producto),
+  })));
   const totalConPromo = Math.max(0, subtotal - descuentoPromo);
   const itemsCount = products.filter((p) => p.fkid_producto).length + packages.filter((p) => p.fkid_paquete).length;
 
@@ -1160,13 +1148,7 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
                   />
                   {selectedPromotion && (
                     <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
-                      <p className="font-medium">{selectedPromotion.nombre} · {selectedPromotion.codigo}</p>
-                      <p>
-                        Descuento: {selectedPromotion.tipo_promocion === "porcentaje"
-                          ? `${selectedPromotion.valor_descuento}%`
-                          : `$${selectedPromotion.valor_descuento}`}
-                        {selectedPromotion.compra_minima ? ` · Mínimo $${selectedPromotion.compra_minima}` : ""}
-                      </p>
+                      <p>{avisoPromo(selectedPromotion)}</p>
                     </div>
                   )}
                 </div>

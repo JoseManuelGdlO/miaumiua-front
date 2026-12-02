@@ -121,6 +121,18 @@ function parseGpsMessage(raw: unknown): GpsWsMessage | null {
   };
 }
 
+function textoDuracionRuta(minutos?: number | null, km?: number | null) {
+  const m = Math.round(Number(minutos) || 0);
+  const k = Number(km);
+  const tiempo = m <= 0
+    ? ""
+    : m >= 60
+      ? (m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)} h`)
+      : `${m} min`;
+  const dist = Number.isFinite(k) && k > 0 ? `${Math.round(k)} km` : "";
+  return [tiempo, dist].filter(Boolean).join(" · ") || null;
+}
+
 export function MapaRutaEnVivo({
   rutaId,
   paradas = [],
@@ -129,6 +141,8 @@ export function MapaRutaEnVivo({
   repartidorId = null,
   gps: gpsProp = null,
   onTelemetria,
+  tiempoEstimado = null,
+  distanciaEstimada = null,
 }: {
   rutaId: number | null;
   paradas?: ParadaVista[];
@@ -137,6 +151,8 @@ export function MapaRutaEnVivo({
   repartidorId?: number | null;
   gps?: Punto | null;
   onTelemetria?: (data: TelemetriaGps) => void;
+  tiempoEstimado?: number | null;
+  distanciaEstimada?: number | null;
 }) {
   const key = mapsKey();
   const node = useRef<HTMLDivElement>(null);
@@ -372,9 +388,11 @@ export function MapaRutaEnVivo({
       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(actual.direccion)}`
       : "https://www.google.com/maps";
   const sinMapa = apagada || !key || failed;
+  const duracion = textoDuracionRuta(tiempoEstimado, distanciaEstimada);
 
   return (
     <div className="overflow-hidden rounded-xl bg-white">
+      {duracion ? <p className="px-4 pt-3 text-base text-foreground">{duracion}</p> : null}
       <p className="px-4 py-3 text-sm font-semibold">{etiqueta}</p>
       {sinMapa ? (
         <div className="mx-4 mb-4 flex h-80 items-end rounded-lg bg-muted p-4">

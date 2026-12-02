@@ -38,7 +38,7 @@ import { ordersService, Order, UpdateOrderData, VENTANAS_ENTREGA, fechaEntregaDi
 import { clientesService, Cliente } from "@/services/clientesService";
 import { citiesService, City } from "@/services/citiesService";
 import { inventariosService, Inventario } from "@/services/inventariosService";
-import { promotionsService, Promotion } from "@/services/promotionsService";
+import { promotionsService, Promotion, montoDePromo, avisoPromo } from "@/services/promotionsService";
 import ProductSelector from "@/components/ui/ProductSelector";
 import PackageSelector from "@/components/ui/PackageSelector";
 import PromotionSelector from "@/components/ui/PromotionSelector";
@@ -182,7 +182,13 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
       try {
         const clienteResponse = await clientesService.getClienteById(order.fkid_cliente);
         if (clienteResponse.success) {
-          setSelectedCliente(clienteResponse.data.cliente);
+          const cliente = clienteResponse.data.cliente;
+          setSelectedCliente(cliente);
+          if (cliente.telefono) {
+            promotionsService.paraCliente(cliente.telefono).then((response) => {
+              handlePromotionSelect(response.data?.promotion || null);
+            }).catch(() => {});
+          }
         }
       } catch (error) {
         console.error('Error al cargar cliente:', error);
@@ -373,8 +379,12 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
         direccion_entrega: cliente.direccion_entrega || "",
         codigo_postal: (cliente.direccion_entrega || "").match(/\b(\d{5})\b/)?.[1] || prev.codigo_postal,
       }));
+      void promotionsService.paraCliente(cliente.telefono).then((response) => {
+        handlePromotionSelect(response.data?.promotion || null);
+      }).catch(() => {});
     } else {
       setSelectedCliente(null);
+      handlePromotionSelect(null);
       setFormData(prev => ({
         ...prev,
         fkid_cliente: "",
@@ -403,11 +413,13 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
     return productsTotal + packagesTotal;
   };
 
-  const calculateTotal = () => {
-    const subtotal = calculateSubtotal();
-    // Aquí podrías aplicar descuentos de promoción si es necesario
-    return subtotal;
-  };
+  const lineasPromo = () => products.map((product) => ({
+    fkid_producto: product.fkid_producto,
+    cantidad: product.cantidad,
+    precio_total: product.cantidad * product.precio_unidad * (1 - (product.descuento_producto || 0) / 100),
+  }));
+
+  const calculateTotal = () => Math.max(0, calculateSubtotal() - montoDePromo(selectedPromotion, calculateSubtotal(), lineasPromo()));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1127,12 +1139,7 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
                 />
                 {selectedPromotion && (
                   <div className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
-                    <p className="font-medium">{selectedPromotion.nombre} · {selectedPromotion.codigo}</p>
-                    <p>
-                      Descuento: {selectedPromotion.tipo_promocion === "porcentaje"
-                        ? `${selectedPromotion.valor_descuento}%`
-                        : `$${selectedPromotion.valor_descuento}`}
-                    </p>
+                    <p>{avisoPromo(selectedPromotion)}</p>
                   </div>
                 )}
               </div>
@@ -1161,7 +1168,7 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
                 {selectedPromotion && (
                   <div className="flex justify-between text-green-600">
                     <span>Descuento ({selectedPromotion.nombre}):</span>
-                    <span>-${(calculateSubtotal() * (selectedPromotion.tipo_promocion === 'porcentaje' ? selectedPromotion.valor_descuento / 100 : (calculateSubtotal() > 0 ? selectedPromotion.valor_descuento / calculateSubtotal() : 0))).toFixed(2)}</span>
+                    <span>-${montoDePromo(selectedPromotion, calculateSubtotal(), lineasPromo()).toFixed(2)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-bold text-lg border-t pt-2">

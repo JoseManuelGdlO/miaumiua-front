@@ -113,6 +113,8 @@ export type PedidoDia = {
   fecha_incidencia?: string | null;
   incidencia?: string | null;
   ruta_id?: number | null;
+  tiempo_estimado?: number | null;
+  distancia_estimada?: number | null;
   lat?: number | null;
   lng?: number | null;
   calificacion_servicio?: number | null;

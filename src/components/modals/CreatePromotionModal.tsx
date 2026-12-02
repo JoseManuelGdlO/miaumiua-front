@@ -60,6 +60,15 @@ const EMPTY_PROMO = {
   aplica_a: "todos" as "todos" | "retail" | "distribuidor",
 };
 
+function money(n: number) {
+  return `$${n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function precioConPorcentaje(precio: number, valor: number) {
+  const descuento = Math.min(precio * (valor / 100), precio);
+  return Math.round((precio - descuento) * 100) / 100;
+}
+
 function codigoDesdeNombre(nombre: string) {
   return nombre
     .normalize("NFD")
@@ -241,6 +250,35 @@ const CreatePromotionModal = ({ isOpen, onClose, onSuccess, promotion }: CreateP
   }, new Map<string, number[]>()).entries()].map(([nombre, ids]) => ({ nombre, ids }));
 
   const gruposElegidos = gruposProducto.filter((grupo) => grupo.ids.every((id) => formData.productos_ids.includes(id)));
+  const valor = parseFloat(formData.valor_descuento) || 0;
+  const tope = parseFloat(formData.descuento_maximo) || 0;
+  const tipo = TIPOS.find((item) => item.id === formData.tipo_promocion);
+  const esPorcentaje = formData.tipo_promocion === "porcentaje" || formData.tipo_promocion === "descuento_especial";
+  const gruposResumen = todoPedido ? gruposProducto : gruposElegidos;
+  const filasResumen = gruposResumen.map((grupo) => {
+    const precios = grupo.ids
+      .map((id) => inventario.find((item) => item.id === id))
+      .map((item) => {
+        if (!item) return 0;
+        if (formData.aplica_a === "distribuidor") return Number(item.precio_distribuidor) || Number(item.precio_venta) || 0;
+        return Number(item.precio_venta) || 0;
+      })
+      .filter((precio) => precio > 0);
+    const antes = precios.length ? Math.min(...precios) : 0;
+    const queda = esPorcentaje ? precioConPorcentaje(antes, valor) : antes;
+    return { nombre: grupo.nombre, antes, queda, varios: precios.length > 1 && Math.max(...precios) !== antes };
+  });
+  const compraMinima = parseFloat(formData.compra_minima) || 0;
+  const unidadesMinimas = parseInt(formData.unidades_minimas, 10) || 0;
+  const textoResumen = [
+    formData.tipo_promocion === "envio_gratis"
+      ? "Envío gratis. El precio de cada producto no cambia."
+      : formData.tipo_promocion === "monto_fijo"
+        ? `Se restan ${money(valor)} una vez del total del pedido. El precio de cada pieza no cambia.`
+        : `${valor}% sobre estos productos${tope > 0 ? `, con tope de ${money(tope)} en el pedido` : ""}.`,
+    compraMinima > 0 ? `Si el pedido no llega a ${money(compraMinima)}, no se aplica.` : "",
+    unidadesMinimas > 0 ? `A partir de ${unidadesMinimas} piezas.` : "",
+  ].filter(Boolean).join(" ");
 
   const toggleProducto = (ids: number[]) => {
     setFormData((prev) => {
@@ -598,6 +636,29 @@ const CreatePromotionModal = ({ isOpen, onClose, onSuccess, promotion }: CreateP
                     </div>
                   </CardContent>
                 </Card>
+              </div>
+
+              <div className="space-y-2 rounded-xl border p-4">
+                <p className="text-sm font-semibold">Así quedaría{tipo ? ` · ${tipo.label}` : ""}</p>
+                <p className="text-sm text-muted-foreground">{textoResumen}</p>
+                {filasResumen.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Elige al menos un producto para ver el precio.</p>
+                ) : (
+                  <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
+                    {filasResumen.map((fila) => (
+                      <li key={fila.nombre} className="flex items-baseline justify-between gap-3">
+                        <span>{fila.nombre}{fila.varios ? " · el precio cambia por ciudad" : ""}</span>
+                        <span className="shrink-0">
+                          {fila.antes <= 0
+                            ? "Sin precio"
+                            : esPorcentaje && fila.queda !== fila.antes
+                              ? `${money(fila.antes)} → ${money(fila.queda)}`
+                              : money(fila.antes)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </>
           ) : null}

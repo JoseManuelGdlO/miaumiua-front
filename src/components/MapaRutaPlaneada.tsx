@@ -21,6 +21,18 @@ function lejos(a: Punto, b: Punto) {
   return Math.hypot(a.lat - b.lat, a.lng - b.lng) > 0.0015;
 }
 
+function textoDuracionRuta(minutos?: number | null, km?: number | null) {
+  const m = Math.round(Number(minutos) || 0);
+  const k = Number(km);
+  const tiempo = m <= 0
+    ? ""
+    : m >= 60
+      ? (m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)} h`)
+      : `${m} min`;
+  const dist = Number.isFinite(k) && k > 0 ? `${Math.round(k)} km` : "";
+  return [tiempo, dist].filter(Boolean).join(" · ") || null;
+}
+
 function conBodega(path: Punto[], bodega: Punto | null) {
   if (!bodega || !path.length) return path;
   const out = path.slice();
@@ -69,11 +81,15 @@ export function MapaRutaPlaneada({
   polylineEncoded = null,
   ciudad = null,
   bodegaDireccion = null,
+  tiempoEstimado = null,
+  distanciaEstimada = null,
 }: {
   paradas?: Parada[];
   polylineEncoded?: string | null;
   ciudad?: string | null;
   bodegaDireccion?: string | null;
+  tiempoEstimado?: number | null;
+  distanciaEstimada?: number | null;
 }) {
   const key = mapsKey();
   const node = useRef<HTMLDivElement>(null);
@@ -176,12 +192,7 @@ export function MapaRutaPlaneada({
   const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}|${trazo?.length || 0}|${polylineEncoded || ""}`;
 
   useEffect(() => {
-    if (!bodega || stops.length === 0 || !key || apagada) {
-      setTrazo(null);
-      return;
-    }
-    // shortcut: Directions admite 25 paradas; con más, el cierre a bodega es en línea recta
-    if (stops.length > 25) {
+    if (polylineEncoded || !bodega || stops.length === 0 || !key || apagada || stops.length > 25) {
       setTrazo(null);
       return;
     }
@@ -215,7 +226,7 @@ export function MapaRutaPlaneada({
     return () => {
       vivo = false;
     };
-  }, [key, apagada, bodega, stops]);
+  }, [key, apagada, bodega, stops, polylineEncoded]);
 
   useEffect(() => {
     if (!key || apagada || stops.length === 0) return;
@@ -307,13 +318,12 @@ export function MapaRutaPlaneada({
     );
   }
   const sinMapa = apagada || !key || failed;
+  const duracion = textoDuracionRuta(tiempoEstimado, distanciaEstimada);
 
   return (
     <div className="overflow-hidden rounded-lg border bg-card">
-      <p className="px-3 py-2 text-xs font-medium text-muted-foreground">
-        Ruta planeada · {stops.length} parada{stops.length === 1 ? "" : "s"}
-        {stops.length !== paradas.length ? ` de ${paradas.length}` : ""}
-        {bodega ? " · bodega" : ""}
+      <p className={`px-3 py-2 ${duracion ? "text-base text-foreground" : "text-xs font-medium text-muted-foreground"}`}>
+        {duracion || `Ruta planeada · ${stops.length} parada${stops.length === 1 ? "" : "s"}${stops.length !== paradas.length ? ` de ${paradas.length}` : ""}${bodega ? " · bodega" : ""}`}
       </p>
       {sinMapa ? (
         <div className="mx-3 mb-3 flex h-64 items-end rounded-md bg-muted p-3">

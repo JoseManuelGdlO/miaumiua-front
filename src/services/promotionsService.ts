@@ -190,4 +190,40 @@ class PromotionsService {
   }
 }
 
+export function montoDePromo(
+  promo: Promotion | null,
+  subtotal: number,
+  lineas: { fkid_producto?: number; cantidad?: number; precio_total?: number }[] = [],
+) {
+  if (!promo || subtotal <= 0) return 0;
+  const ids = Array.isArray(promo.productos_ids) ? promo.productos_ids.map(Number).filter((id) => id > 0) : [];
+  const min = Number(promo.unidades_minimas) || 0;
+  const aplicables = ids.length ? lineas.filter((linea) => ids.includes(Number(linea.fkid_producto))) : lineas;
+  if (min > 0 && aplicables.reduce((sum, linea) => sum + (Number(linea.cantidad) || 0), 0) < min) return 0;
+  const base = ids.length
+    ? aplicables.reduce((sum, linea) => sum + (Number(linea.precio_total) || 0), 0)
+    : subtotal;
+  if (base <= 0) return 0;
+  if (promo.compra_minima && base < Number(promo.compra_minima)) return 0;
+  const valor = Number(promo.valor_descuento) || 0;
+  let monto = 0;
+  if (promo.tipo_promocion === "porcentaje" || promo.tipo_promocion === "descuento_especial") monto = base * (valor / 100);
+  else if (promo.tipo_promocion === "monto_fijo") monto = valor;
+  else return 0;
+  if (promo.descuento_maximo) monto = Math.min(monto, Number(promo.descuento_maximo));
+  return Math.round(Math.min(monto, base) * 100) / 100;
+}
+
+export function avisoPromo(promo: Promotion) {
+  const fin = new Date(promo.fecha_fin);
+  const fecha = Number.isNaN(fin.getTime()) ? "" : fin.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+  const valor = promo.tipo_promocion === "porcentaje" || promo.tipo_promocion === "descuento_especial"
+    ? `${Number(promo.valor_descuento)}%`
+    : promo.tipo_promocion === "envio_gratis"
+      ? "envío gratis"
+      : `$${Number(promo.valor_descuento)}`;
+  const desc = promo.descripcion?.trim();
+  return `Se está aplicando la promoción ${promo.nombre} (${valor})${desc ? `: ${desc}` : ""}.${fecha ? ` Termina el ${fecha}.` : ""}`;
+}
+
 export const promotionsService = new PromotionsService();

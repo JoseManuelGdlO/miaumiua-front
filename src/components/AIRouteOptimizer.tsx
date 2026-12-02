@@ -619,13 +619,13 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
               <SelectItem value="distancia" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>Más rápida</span>
-                  <span className="text-xs text-muted-foreground">Empieza por el pedido más cercano a la bodega y termina una zona antes de saltar a la siguiente.</span>
+                  <span className="text-xs text-muted-foreground">Google ordena las paradas por tiempo de manejo desde la bodega.</span>
                 </span>
               </SelectItem>
               <SelectItem value="circular" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>En círculo</span>
-                  <span className="text-xs text-muted-foreground">El primer pedido es el más cercano a la bodega. Recorre cada zona junta, da la vuelta y no cierra al otro lado de la ciudad.</span>
+                  <span className="text-xs text-muted-foreground">Sale por la colonia de la bodega, da la vuelta por el norte y regresa por el sur, cerca de la bodega.</span>
                 </span>
               </SelectItem>
             </SelectContent>
@@ -729,8 +729,8 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
           <Sparkles className="h-4 w-4" />
           <AlertDescription className="text-sm">
             <strong>¿Cómo funciona?</strong> Geocodifica las direcciones y arma el orden con la opción elegida.
-            Más rápida empieza en el pedido más cercano a la bodega y no sale de una zona hasta acabarla.
-            En círculo hace lo mismo dando la vuelta, para que el cierre no quede al otro lado de la ciudad.
+            Más rápida pide a Google el orden más corto por tiempo de manejo desde la bodega.
+            En círculo da la vuelta por las colonias y el último pedido queda cerca de la bodega.
             Por horario pone la mañana antes que la tarde.
           </AlertDescription>
         </Alert>

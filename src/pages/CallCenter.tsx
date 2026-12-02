@@ -615,6 +615,8 @@ function MonitorRepartidores({
                       paradas={row.paradas}
                       ciudad={row.ciudadNombre || null}
                       destinoId={row.actual?.id ?? null}
+                      tiempoEstimado={row.paradas.find((pedido) => Number(pedido.ruta_id) === Number(rutaId))?.tiempo_estimado ?? row.paradas[0]?.tiempo_estimado}
+                      distanciaEstimada={row.paradas.find((pedido) => Number(pedido.ruta_id) === Number(rutaId))?.distancia_estimada ?? row.paradas[0]?.distancia_estimada}
                       onTelemetria={(data) => {
                         setGpsPausado(false);
                         setVivo({
