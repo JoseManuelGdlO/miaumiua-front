@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { siteSettingsService } from "@/services/siteSettingsService";
-import { decodePolyline, loadMaps, mapsApi, mapsKey, pin } from "@/lib/googleMaps";
+import { loadMaps, mapsApi, mapsKey, pedirTrazoCalles, pin } from "@/lib/googleMaps";
 
 const ROSA = "#E83E8C";
 const NARANJA = "#FF6300";
@@ -17,28 +17,11 @@ type Parada = {
 };
 type Stop = { parada: Parada; punto: Punto; orden: number };
 
-function lejos(a: Punto, b: Punto) {
-  return Math.hypot(a.lat - b.lat, a.lng - b.lng) > 0.0015;
-}
-
-function textoDuracionRuta(minutos?: number | null, km?: number | null) {
+function textoMinutosRuta(minutos?: number | null) {
   const m = Math.round(Number(minutos) || 0);
-  const k = Number(km);
-  const tiempo = m <= 0
-    ? ""
-    : m >= 60
-      ? (m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)} h`)
-      : `${m} min`;
-  const dist = Number.isFinite(k) && k > 0 ? `${Math.round(k)} km` : "";
-  return [tiempo, dist].filter(Boolean).join(" · ") || null;
-}
-
-function conBodega(path: Punto[], bodega: Punto | null) {
-  if (!bodega || !path.length) return path;
-  const out = path.slice();
-  if (lejos(out[0], bodega)) out.unshift(bodega);
-  if (lejos(out[out.length - 1], bodega)) out.push(bodega);
-  return out;
+  if (m <= 0) return "";
+  if (m >= 60) return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)} h`;
+  return `${m} min`;
 }
 
 function puntoDe(parada: Parada): Punto | null {
@@ -183,50 +166,25 @@ export function MapaRutaPlaneada({
     };
   }, [key, apagada, bodegaDireccion, ciudad]);
 
-  const base = trazo?.length
-    ? trazo
-    : polylineEncoded
-      ? decodePolyline(polylineEncoded)
-      : stops.map((row) => row.punto);
-  const path = conBodega(base, bodega);
-  const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}|${trazo?.length || 0}|${polylineEncoded || ""}`;
+  const path = trazo?.length ? trazo : [];
+  const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}|${path.length}`;
 
   useEffect(() => {
-    if (polylineEncoded || !bodega || stops.length === 0 || !key || apagada || stops.length > 25) {
+    if (stops.length < 2 || !key || apagada) {
       setTrazo(null);
       return;
     }
+    const puntos = bodega ? [bodega, ...stops.map((row) => row.punto)] : stops.map((row) => row.punto);
     let vivo = true;
-    void loadMaps(key).then(() => {
-      const maps = mapsApi() as {
-        DirectionsService?: new () => {
-          route: (
-            req: Record<string, unknown>,
-            cb: (res: { routes?: Array<{ overview_path?: Array<{ lat: () => number; lng: () => number }> }> } | null, status: string) => void,
-          ) => void;
-        };
-        TravelMode?: { DRIVING: string };
-      } | null;
-      if (!vivo || !maps?.DirectionsService) return;
-      const svc = new maps.DirectionsService();
-      svc.route({
-        origin: bodega,
-        destination: bodega,
-        waypoints: stops.map((row) => ({ location: row.punto, stopover: true })),
-        travelMode: maps.TravelMode?.DRIVING || "DRIVING",
-        optimizeWaypoints: false,
-      }, (result, status) => {
-        if (!vivo) return;
-        const overview = status === "OK" ? result?.routes?.[0]?.overview_path : null;
-        setTrazo(overview?.length ? overview.map((p) => ({ lat: p.lat(), lng: p.lng() })) : null);
-      });
+    void loadMaps(key).then(() => pedirTrazoCalles(mapsApi(), puntos)).then((calles) => {
+      if (vivo) setTrazo(calles.length > 2 ? calles : null);
     }).catch(() => {
       if (vivo) setTrazo(null);
     });
     return () => {
       vivo = false;
     };
-  }, [key, apagada, bodega, stops, polylineEncoded]);
+  }, [key, apagada, bodega, stops]);
 
   useEffect(() => {
     if (!key || apagada || stops.length === 0) return;
@@ -267,17 +225,21 @@ export function MapaRutaPlaneada({
           zIndex: 0,
         }));
       }
-      if (!lineRef.current) {
-        lineRef.current = new maps.Polyline({
-          map,
-          path,
-          strokeColor: NARANJA,
-          strokeWeight: 5,
-          strokeOpacity: 0.9,
-        });
+      if (path.length > 1) {
+        if (!lineRef.current) {
+          lineRef.current = new maps.Polyline({
+            map,
+            path,
+            strokeColor: NARANJA,
+            strokeWeight: 5,
+            strokeOpacity: 0.9,
+          });
+        } else {
+          lineRef.current.setMap(map);
+          lineRef.current.setPath?.(path);
+        }
       } else {
-        lineRef.current.setMap(map);
-        lineRef.current.setPath?.(path);
+        lineRef.current?.setMap(null);
       }
       if (vista !== sello.current) {
         sello.current = vista;
@@ -318,12 +280,12 @@ export function MapaRutaPlaneada({
     );
   }
   const sinMapa = apagada || !key || failed;
-  const duracion = textoDuracionRuta(tiempoEstimado, distanciaEstimada);
+  const minutos = textoMinutosRuta(tiempoEstimado);
 
   return (
     <div className="overflow-hidden rounded-lg border bg-card">
-      <p className={`px-3 py-2 ${duracion ? "text-base text-foreground" : "text-xs font-medium text-muted-foreground"}`}>
-        {duracion || `Ruta planeada · ${stops.length} parada${stops.length === 1 ? "" : "s"}${stops.length !== paradas.length ? ` de ${paradas.length}` : ""}${bodega ? " · bodega" : ""}`}
+      <p className="px-3 py-2 text-base text-foreground">
+        Tiempo de ruta estimado{minutos ? ` ${minutos}` : ""}
       </p>
       {sinMapa ? (
         <div className="mx-3 mb-3 flex h-64 items-end rounded-md bg-muted p-3">

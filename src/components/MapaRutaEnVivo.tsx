@@ -392,7 +392,7 @@ export function MapaRutaEnVivo({
 
   return (
     <div className="overflow-hidden rounded-xl bg-white">
-      {duracion ? <p className="px-4 pt-3 text-base text-foreground">{duracion}</p> : null}
+      {duracion ? <p className="px-4 pt-3 text-base text-foreground">Tiempo de ruta estimado {duracion.split(" · ")[0]}</p> : null}
       <p className="px-4 py-3 text-sm font-semibold">{etiqueta}</p>
       {sinMapa ? (
         <div className="mx-4 mb-4 flex h-80 items-end rounded-lg bg-muted p-4">

@@ -382,7 +382,7 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
 }) => {
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [driverId, setDriverId] = useState("auto");
-  const [prioridad, setPrioridad] = useState<'hora' | 'distancia' | 'circular'>('distancia');
+  const [prioridad, setPrioridad] = useState<'hora' | 'distancia' | 'circular'>('circular');
   const [cierre, setCierre] = useState<'ultima' | 'bodega'>('bodega');
   const [error, setError] = useState("");
   const [lastOptimization, setLastOptimization] = useState<{
@@ -547,9 +547,16 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
         && Number.isFinite(chosenId)
         && drivers.some((driver) => driver.id === chosenId);
       if (assigned) {
-        onRoutesGenerated(optimizedRoutes, { driverId: chosenId, prioridad, cierre });
+        onRoutesGenerated(optimizedRoutes, {
+          driverId: chosenId,
+          prioridad,
+          cierre: prioridad === 'circular' ? 'bodega' : cierre,
+        });
       } else {
-        onRoutesGenerated(optimizedRoutes, { prioridad, cierre });
+        onRoutesGenerated(optimizedRoutes, {
+          prioridad,
+          cierre: prioridad === 'circular' ? 'bodega' : cierre,
+        });
       }
 
     } catch (error) {
@@ -605,27 +612,31 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
         </div>
         <div className="space-y-2">
           <Label>Cómo armar la ruta</Label>
-          <Select value={prioridad} onValueChange={(value) => setPrioridad(value === 'hora' ? 'hora' : value === 'circular' ? 'circular' : 'distancia')}>
+          <Select value={prioridad} onValueChange={(value) => {
+            const next = value === 'hora' ? 'hora' : value === 'circular' ? 'circular' : 'distancia';
+            setPrioridad(next);
+            if (next === 'circular') setCierre('bodega');
+          }}>
             <SelectTrigger>
               <span>{prioridad === 'distancia' ? 'Más rápida' : prioridad === 'circular' ? 'En círculo' : 'Por horario'}</span>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="hora" className="items-start whitespace-normal py-2">
+              <SelectItem value="circular" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
-                  <span>Por horario</span>
-                  <span className="text-xs text-muted-foreground">Mañana primero, tarde después. Los sin preferencia van en el hueco que menos desvío agrega.</span>
+                  <span>En círculo</span>
+                  <span className="text-xs text-muted-foreground">Google arma el circuito más corto de ese día (sale por norte, oeste o sur según las paradas) y vuelve a la bodega.</span>
                 </span>
               </SelectItem>
               <SelectItem value="distancia" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>Más rápida</span>
-                  <span className="text-xs text-muted-foreground">Google ordena las paradas por tiempo de manejo desde la bodega.</span>
+                  <span className="text-xs text-muted-foreground">Google ordena las paradas de ese día por tiempo de manejo. Un día sale al norte, otro al oeste: lo que sea más corto con esos pedidos.</span>
                 </span>
               </SelectItem>
-              <SelectItem value="circular" className="items-start whitespace-normal py-2">
+              <SelectItem value="hora" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
-                  <span>En círculo</span>
-                  <span className="text-xs text-muted-foreground">Sale por la colonia de la bodega, da la vuelta por el norte y regresa por el sur, cerca de la bodega.</span>
+                  <span>Por horario</span>
+                  <span className="text-xs text-muted-foreground">Mañana primero, tarde después. Los sin preferencia van en el hueco que menos desvío agrega.</span>
                 </span>
               </SelectItem>
             </SelectContent>
@@ -633,9 +644,13 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
         </div>
         <div className="space-y-2">
           <Label>Dónde termina</Label>
-          <Select value={cierre} onValueChange={(value) => setCierre(value === 'bodega' ? 'bodega' : 'ultima')}>
+          <Select
+            value={prioridad === 'circular' ? 'bodega' : cierre}
+            onValueChange={(value) => setCierre(value === 'bodega' ? 'bodega' : 'ultima')}
+            disabled={prioridad === 'circular'}
+          >
             <SelectTrigger>
-              <span>{cierre === 'bodega' ? 'Vuelve a la bodega' : 'Última entrega'}</span>
+              <span>{(prioridad === 'circular' || cierre === 'bodega') ? 'Vuelve a la bodega' : 'Última entrega'}</span>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="ultima" className="items-start whitespace-normal py-2">

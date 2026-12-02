@@ -26,6 +26,10 @@ type MapsWindow = Window & {
           ) => void,
         ) => void;
       };
+      DirectionsService?: new () => {
+        route: (req: Record<string, unknown>, cb: (res: unknown, status: string) => void) => void;
+      };
+      TravelMode?: { DRIVING: string };
     };
   };
 };
@@ -94,6 +98,62 @@ export function decodePolyline(encoded: string): { lat: number; lng: number }[] 
     points.push({ lat: lat / 1e5, lng: lng / 1e5 });
   }
   return points;
+}
+
+type Punto = { lat: number; lng: number };
+type LatLng = { lat: () => number; lng: () => number };
+type DirectionsMaps = {
+  DirectionsService?: new () => {
+    route: (req: Record<string, unknown>, cb: (res: unknown, status: string) => void) => void;
+  };
+  TravelMode?: { DRIVING: string };
+};
+
+export function pathDesdeDirections(result: {
+  routes?: Array<{
+    legs?: Array<{ steps?: Array<{ path?: LatLng[] }> }>;
+    overview_path?: LatLng[];
+  }>;
+} | null): Punto[] {
+  const route = result?.routes?.[0];
+  if (!route) return [];
+  const puntos: Punto[] = [];
+  for (const leg of route.legs || []) {
+    for (const step of leg.steps || []) {
+      for (const punto of step.path || []) puntos.push({ lat: punto.lat(), lng: punto.lng() });
+    }
+  }
+  if (puntos.length > 2) return puntos;
+  return (route.overview_path || []).map((punto) => ({ lat: punto.lat(), lng: punto.lng() }));
+}
+
+export function pedirTrazoCalles(maps: DirectionsMaps | null, puntos: Punto[]): Promise<Punto[]> {
+  if (!maps?.DirectionsService || puntos.length < 2) return Promise.resolve([]);
+  const tramo = (slice: Punto[]) => new Promise<Punto[]>((resolve) => {
+    const svc = new maps.DirectionsService();
+    svc.route({
+      origin: slice[0],
+      destination: slice[slice.length - 1],
+      waypoints: slice.slice(1, -1).map((location) => ({ location, stopover: true })),
+      travelMode: maps.TravelMode?.DRIVING || "DRIVING",
+      optimizeWaypoints: false,
+    }, (res, status) => {
+      resolve(status === "OK" ? pathDesdeDirections(res as Parameters<typeof pathDesdeDirections>[0]) : []);
+    });
+  });
+  if (puntos.length <= 27) return tramo(puntos);
+  return (async () => {
+    const out: Punto[] = [];
+    for (let i = 0; i < puntos.length - 1;) {
+      const slice = puntos.slice(i, Math.min(i + 27, puntos.length));
+      const part = await tramo(slice);
+      if (!part.length) break;
+      if (out.length) out.push(...part.slice(1));
+      else out.push(...part);
+      i += 26;
+    }
+    return out;
+  })();
 }
 
 export function pin(maps: NonNullable<ReturnType<typeof mapsApi>>, fill: string, label: string, ink = "#FFFFFF") {
