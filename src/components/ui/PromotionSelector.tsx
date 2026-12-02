@@ -258,9 +258,11 @@ const PromotionSelector = ({
                       <div className="flex items-center gap-2 mt-1">
                         {getPromotionTypeBadge(promotion.tipo_promocion)}
                         <Badge variant="outline" className="text-xs">
-                          {promotion.tipo_promocion === 'porcentaje' 
+                          {promotion.tipo_promocion === 'porcentaje' || promotion.tipo_promocion === 'descuento_especial'
                             ? `${promotion.valor_descuento}%`
-                            : formatCurrency(promotion.valor_descuento)
+                            : promotion.tipo_promocion === 'envio_gratis'
+                              ? 'Envío gratis'
+                              : formatCurrency(promotion.valor_descuento)
                           }
                         </Badge>
                         <Badge 

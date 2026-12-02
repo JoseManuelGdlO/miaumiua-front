@@ -99,6 +99,16 @@ function puntoCliente(cliente?: { lat?: number | null; lng?: number | null } | n
   return { lat, lng };
 }
 
+function pinDeNotas(notas?: string | null) {
+  const pin = String(notas || "").match(/^pin:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+  if (!pin) return undefined;
+  return { lat: Number(pin[1]), lng: Number(pin[2]) };
+}
+
+function puntoPedido(order?: { notas?: string | null; cliente?: { lat?: number | null; lng?: number | null } | null } | null) {
+  return pinDeNotas(order?.notas) || puntoCliente(order?.cliente);
+}
+
 function irAlMapa(rutaId: number) {
   document.getElementById(`mapa-ruta-${rutaId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
@@ -549,7 +559,7 @@ const RouteManagement = () => {
         : 0;
       const nextOrder = maxOrder + 1;
 
-      const punto = puntoCliente(order.cliente);
+      const punto = puntoPedido(order);
       const response = await routesService.assignOrdersToRoute(parseInt(routeId), {
         pedidos: [{
           fkid_pedido: orderId,
@@ -1482,20 +1492,10 @@ const RouteManagement = () => {
                         };
                       })}
                       polylineEncoded={route.polyline_encoded}
+                      tiempoEstimado={Number(route.tiempo_estimado) || null}
+                      distanciaEstimada={Number(route.distancia_estimada) || null}
                     />
                   </div>
-
-                  {/* Estadísticas de la Ruta */}
-                  {(route.distancia_estimada || route.tiempo_estimado) && (
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground pt-2 border-t">
-                      {route.distancia_estimada != null && typeof route.distancia_estimada === 'number' && (
-                        <span>Distancia estimada: {route.distancia_estimada.toFixed(2)} km</span>
-                      )}
-                      {route.tiempo_estimado != null && typeof route.tiempo_estimado === 'number' && (
-                        <span>Tiempo estimado: {Math.round(route.tiempo_estimado)} min</span>
-                      )}
-                    </div>
-                  )}
                 </div>
                 </DropZone>
               ))}
@@ -1597,7 +1597,7 @@ const RouteManagement = () => {
           void routesService.assignOrdersToRoute(route.id, {
             pedidos: ids.map((id, index) => {
               const order = availableOrders.find((item) => item.id === id);
-              const punto = puntoCliente(order?.cliente);
+              const punto = puntoPedido(order);
               return {
                 fkid_pedido: id,
                 orden_entrega: maximo + index + 1,
