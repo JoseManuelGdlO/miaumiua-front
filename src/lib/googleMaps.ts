@@ -29,6 +29,10 @@ type MapsWindow = Window & {
       DirectionsService?: new () => {
         route: (req: Record<string, unknown>, cb: (res: unknown, status: string) => void) => void;
       };
+      DirectionsRenderer?: new (opts: Record<string, unknown>) => {
+        setMap: (m: unknown) => void;
+        setDirections: (d: unknown) => void;
+      };
       TravelMode?: { DRIVING: string };
     };
   };

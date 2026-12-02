@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { siteSettingsService } from "@/services/siteSettingsService";
-import { loadMaps, mapsApi, mapsKey, pedirTrazoCalles, pin } from "@/lib/googleMaps";
+import { loadMaps, mapsApi, mapsKey, pin } from "@/lib/googleMaps";
 
 const ROSA = "#E83E8C";
 const NARANJA = "#FF6300";
@@ -57,7 +57,7 @@ function geocodeDireccion(
 
 type Overlay = { setMap: (m: unknown) => void };
 type MapHandle = { fitBounds: (b: unknown) => void };
-type LineHandle = Overlay & { setPath?: (p: Punto[]) => void };
+type RendererHandle = { setMap: (m: unknown) => void; setDirections: (d: unknown) => void };
 
 export function MapaRutaPlaneada({
   paradas = [],
@@ -77,7 +77,7 @@ export function MapaRutaPlaneada({
   const key = mapsKey();
   const node = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapHandle | null>(null);
-  const lineRef = useRef<LineHandle | null>(null);
+  const rendererRef = useRef<RendererHandle | null>(null);
   const pinsRef = useRef<Overlay[]>([]);
   const sello = useRef("");
   const [apagada, setApagada] = useState(false);
@@ -85,8 +85,8 @@ export function MapaRutaPlaneada({
   const [buscando, setBuscando] = useState(false);
   const [stops, setStops] = useState<Stop[]>([]);
   const [bodega, setBodega] = useState<Punto | null>(null);
-  const [trazo, setTrazo] = useState<Punto[] | null>(null);
   const clave = paradas.map((parada) => `${parada.orden_entrega}:${parada.lat},${parada.lng}:${parada.direccion || ""}`).join("|");
+  const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}`;
 
   useEffect(() => {
     void siteSettingsService.getPublic().then((res) => {
@@ -166,33 +166,13 @@ export function MapaRutaPlaneada({
     };
   }, [key, apagada, bodegaDireccion, ciudad]);
 
-  const path = trazo?.length ? trazo : [];
-  const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}|${path.length}`;
-
-  useEffect(() => {
-    if (stops.length < 2 || !key || apagada) {
-      setTrazo(null);
-      return;
-    }
-    const puntos = bodega ? [bodega, ...stops.map((row) => row.punto)] : stops.map((row) => row.punto);
-    let vivo = true;
-    void loadMaps(key).then(() => pedirTrazoCalles(mapsApi(), puntos)).then((calles) => {
-      if (vivo) setTrazo(calles.length > 2 ? calles : null);
-    }).catch(() => {
-      if (vivo) setTrazo(null);
-    });
-    return () => {
-      vivo = false;
-    };
-  }, [key, apagada, bodega, stops]);
-
   useEffect(() => {
     if (!key || apagada || stops.length === 0) return;
     let vivo = true;
-    const pintar = () => {
+    void loadMaps(key).then(() => {
       const el = node.current;
-      if (!vivo || !el) return;
       const maps = mapsApi();
+      if (!vivo || !el) return;
       if (!maps) {
         setFailed(true);
         return;
@@ -205,7 +185,7 @@ export function MapaRutaPlaneada({
           zoomControl: true,
           gestureHandling: "cooperative",
         });
-        lineRef.current = null;
+        rendererRef.current = null;
       }
       const map = mapRef.current;
       for (const pinMark of pinsRef.current) pinMark.setMap(null);
@@ -225,40 +205,46 @@ export function MapaRutaPlaneada({
           zIndex: 0,
         }));
       }
-      if (path.length > 1) {
-        if (!lineRef.current) {
-          lineRef.current = new maps.Polyline({
-            map,
-            path,
-            strokeColor: NARANJA,
-            strokeWeight: 5,
-            strokeOpacity: 0.9,
-          });
-        } else {
-          lineRef.current.setMap(map);
-          lineRef.current.setPath?.(path);
-        }
-      } else {
-        lineRef.current?.setMap(null);
-      }
       if (vista !== sello.current) {
         sello.current = vista;
         const bounds = new maps.LatLngBounds();
         for (const row of stops) bounds.extend(row.punto);
         if (bodega) bounds.extend(bodega);
-        for (const punto of path) bounds.extend(punto);
         map.fitBounds(bounds);
       }
-    };
-    void loadMaps(key).then(() => {
-      requestAnimationFrame(pintar);
+      if (stops.length < 2 || !maps.DirectionsService || !maps.DirectionsRenderer) {
+        rendererRef.current?.setMap(null);
+        return;
+      }
+      if (!rendererRef.current) {
+        rendererRef.current = new maps.DirectionsRenderer({
+          map,
+          suppressMarkers: true,
+          preserveViewport: true,
+          polylineOptions: { strokeColor: NARANJA, strokeWeight: 5, strokeOpacity: 0.9 },
+        });
+      } else {
+        rendererRef.current.setMap(map);
+      }
+      const puntos = bodega ? [bodega, ...stops.map((row) => row.punto)] : stops.map((row) => row.punto);
+      const svc = new maps.DirectionsService();
+      svc.route({
+        origin: puntos[0],
+        destination: puntos[puntos.length - 1],
+        waypoints: puntos.slice(1, -1).map((location) => ({ location, stopover: true })),
+        travelMode: maps.TravelMode?.DRIVING || "DRIVING",
+        optimizeWaypoints: false,
+      }, (result, status) => {
+        if (!vivo) return;
+        if (status === "OK" && result) rendererRef.current?.setDirections(result);
+      });
     }).catch(() => {
       if (vivo) setFailed(true);
     });
     return () => {
       vivo = false;
     };
-  }, [key, apagada, vista, stops.length, path.length]);
+  }, [key, apagada, vista, bodega, stops]);
 
   if (!paradas.length) return null;
   if (buscando && stops.length === 0) {

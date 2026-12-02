@@ -624,7 +624,7 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
               <SelectItem value="circular" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>En círculo</span>
-                  <span className="text-xs text-muted-foreground">Google arma el circuito más corto de ese día (sale por norte, oeste o sur según las paradas) y vuelve a la bodega.</span>
+                  <span className="text-xs text-muted-foreground">Sale por la colonia de la bodega (1, 2…) y recorre el resto al revés si así se llega antes, para terminar cerca de la bodega.</span>
                 </span>
               </SelectItem>
               <SelectItem value="distancia" className="items-start whitespace-normal py-2">
@@ -743,10 +743,7 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
         <Alert>
           <Sparkles className="h-4 w-4" />
           <AlertDescription className="text-sm">
-            <strong>¿Cómo funciona?</strong> Geocodifica las direcciones y arma el orden con la opción elegida.
-            Más rápida pide a Google el orden más corto por tiempo de manejo desde la bodega.
-            En círculo da la vuelta por las colonias y el último pedido queda cerca de la bodega.
-            Por horario pone la mañana antes que la tarde.
+            <strong>¿Cómo funciona?</strong> Google arma el circuito de ese día. En círculo deja hecha la colonia de salida y, si el resto se fue al norte, lo recorre al revés (21 hacia el 3). Más rápida usa el mismo criterio de tiempo. Por horario pone la mañana antes que la tarde.
           </AlertDescription>
         </Alert>
       </CardContent>
