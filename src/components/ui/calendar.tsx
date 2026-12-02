@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { es } from "date-fns/locale";
 import { DayPicker } from "react-day-picker";
 
 import { cn } from "@/lib/utils";
@@ -13,15 +14,25 @@ function Calendar({
   showOutsideDays = true,
   ...props
 }: CalendarProps) {
+  const year = new Date().getFullYear();
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
+      locale={es}
+      captionLayout="dropdown-buttons"
+      fromYear={1940}
+      toYear={year + 15}
       className={cn("p-3", className)}
       classNames={{
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
         month: "space-y-4",
-        caption: "flex justify-center pt-1 relative items-center",
-        caption_label: "text-sm font-medium",
+        caption: "flex justify-center pt-1 relative items-center px-8",
+        caption_label: "hidden",
+        caption_dropdowns: "flex items-center justify-center gap-1",
+        dropdown: "h-8 rounded-md border border-input bg-background px-1.5 text-sm",
+        dropdown_month: "relative inline-flex min-w-[7.5rem]",
+        dropdown_year: "relative inline-flex min-w-[4.5rem]",
+        vhidden: "sr-only",
         nav: "space-x-1 flex items-center",
         nav_button: cn(
           buttonVariants({ variant: "outline" }),
