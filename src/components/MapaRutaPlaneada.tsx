@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { siteSettingsService } from "@/services/siteSettingsService";
-import { loadMaps, mapsApi, mapsKey, pin } from "@/lib/googleMaps";
+import { decodePolyline, loadMaps, mapsApi, mapsKey, pedirTrazoCalles, pin } from "@/lib/googleMaps";
 
 const ROSA = "#E83E8C";
 const NARANJA = "#FF6300";
@@ -57,7 +57,7 @@ function geocodeDireccion(
 
 type Overlay = { setMap: (m: unknown) => void };
 type MapHandle = { fitBounds: (b: unknown) => void };
-type RendererHandle = { setMap: (m: unknown) => void; setDirections: (d: unknown) => void };
+type LineHandle = Overlay & { setPath?: (p: Punto[]) => void };
 
 export function MapaRutaPlaneada({
   paradas = [],
@@ -77,7 +77,7 @@ export function MapaRutaPlaneada({
   const key = mapsKey();
   const node = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapHandle | null>(null);
-  const rendererRef = useRef<RendererHandle | null>(null);
+  const lineRef = useRef<LineHandle | null>(null);
   const pinsRef = useRef<Overlay[]>([]);
   const sello = useRef("");
   const [apagada, setApagada] = useState(false);
@@ -169,7 +169,7 @@ export function MapaRutaPlaneada({
   useEffect(() => {
     if (!key || apagada || stops.length === 0) return;
     let vivo = true;
-    void loadMaps(key).then(() => {
+    void loadMaps(key).then(async () => {
       const el = node.current;
       const maps = mapsApi();
       if (!vivo || !el) return;
@@ -185,7 +185,7 @@ export function MapaRutaPlaneada({
           zoomControl: true,
           gestureHandling: "cooperative",
         });
-        rendererRef.current = null;
+        lineRef.current = null;
       }
       const map = mapRef.current;
       for (const pinMark of pinsRef.current) pinMark.setMap(null);
@@ -212,39 +212,44 @@ export function MapaRutaPlaneada({
         if (bodega) bounds.extend(bodega);
         map.fitBounds(bounds);
       }
-      if (stops.length < 2 || !maps.DirectionsService || !maps.DirectionsRenderer) {
-        rendererRef.current?.setMap(null);
+      if (stops.length < 2) {
+        lineRef.current?.setMap(null);
         return;
       }
-      if (!rendererRef.current) {
-        rendererRef.current = new maps.DirectionsRenderer({
+      const puntos = bodega ? [bodega, ...stops.map((row) => row.punto)] : stops.map((row) => row.punto);
+      let path = decodePolyline(polylineEncoded || "");
+      if (path.length < 2) {
+        try {
+          path = await pedirTrazoCalles(maps, puntos);
+        } catch {
+          path = [];
+        }
+      }
+      if (!vivo) return;
+      if (path.length < 2) {
+        lineRef.current?.setMap(null);
+        return;
+      }
+      if (!lineRef.current) {
+        lineRef.current = new maps.Polyline({
           map,
-          suppressMarkers: true,
-          preserveViewport: true,
-          polylineOptions: { strokeColor: NARANJA, strokeWeight: 5, strokeOpacity: 0.9 },
+          path,
+          strokeColor: NARANJA,
+          strokeWeight: 5,
+          strokeOpacity: 0.95,
+          zIndex: 1,
         });
       } else {
-        rendererRef.current.setMap(map);
+        lineRef.current.setMap(map);
+        lineRef.current.setPath?.(path);
       }
-      const puntos = bodega ? [bodega, ...stops.map((row) => row.punto)] : stops.map((row) => row.punto);
-      const svc = new maps.DirectionsService();
-      svc.route({
-        origin: puntos[0],
-        destination: puntos[puntos.length - 1],
-        waypoints: puntos.slice(1, -1).map((location) => ({ location, stopover: true })),
-        travelMode: maps.TravelMode?.DRIVING || "DRIVING",
-        optimizeWaypoints: false,
-      }, (result, status) => {
-        if (!vivo) return;
-        if (status === "OK" && result) rendererRef.current?.setDirections(result);
-      });
     }).catch(() => {
       if (vivo) setFailed(true);
     });
     return () => {
       vivo = false;
     };
-  }, [key, apagada, vista, bodega, stops]);
+  }, [key, apagada, vista, bodega, stops, polylineEncoded]);
 
   if (!paradas.length) return null;
   if (buscando && stops.length === 0) {
