@@ -85,6 +85,7 @@ export function MapaRutaPlaneada({
   const [buscando, setBuscando] = useState(false);
   const [stops, setStops] = useState<Stop[]>([]);
   const [bodega, setBodega] = useState<Punto | null>(null);
+  const [minutosCalles, setMinutosCalles] = useState(0);
   const clave = paradas.map((parada) => `${parada.orden_entrega}:${parada.lat},${parada.lng}:${parada.direccion || ""}`).join("|");
   const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}`;
 
@@ -212,24 +213,26 @@ export function MapaRutaPlaneada({
         if (bodega) bounds.extend(bodega);
         map.fitBounds(bounds);
       }
-      if (stops.length < 2) {
+      const puntos = bodega ? [bodega, ...stops.map((row) => row.punto)] : stops.map((row) => row.punto);
+      if (puntos.length < 2) {
         lineRef.current?.setMap(null);
+        setMinutosCalles(0);
         return;
       }
-      const puntos = bodega ? [bodega, ...stops.map((row) => row.punto)] : stops.map((row) => row.punto);
       let path = decodePolyline(polylineEncoded || "");
+      let minutos = 0;
       if (path.length < 2) {
         try {
-          path = await pedirTrazoCalles(maps, puntos);
+          const trazo = await pedirTrazoCalles(maps, puntos);
+          path = trazo.path;
+          minutos = trazo.minutos;
         } catch {
           path = [];
         }
       }
       if (!vivo) return;
-      if (path.length < 2) {
-        lineRef.current?.setMap(null);
-        return;
-      }
+      if (path.length < 2) path = puntos;
+      setMinutosCalles(minutos);
       if (!lineRef.current) {
         lineRef.current = new maps.Polyline({
           map,
@@ -271,7 +274,7 @@ export function MapaRutaPlaneada({
     );
   }
   const sinMapa = apagada || !key || failed;
-  const minutos = textoMinutosRuta(tiempoEstimado);
+  const minutos = textoMinutosRuta(tiempoEstimado) || textoMinutosRuta(minutosCalles);
 
   return (
     <div className="overflow-hidden rounded-lg border bg-card">
