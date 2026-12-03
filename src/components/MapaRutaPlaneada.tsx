@@ -213,7 +213,9 @@ export function MapaRutaPlaneada({
         if (bodega) bounds.extend(bodega);
         map.fitBounds(bounds);
       }
-      const puntos = bodega ? [bodega, ...stops.map((row) => row.punto)] : stops.map((row) => row.punto);
+      const puntos = bodega
+        ? [bodega, ...stops.map((row) => row.punto), bodega]
+        : stops.map((row) => row.punto);
       if (puntos.length < 2) {
         lineRef.current?.setMap(null);
         setMinutosCalles(0);
