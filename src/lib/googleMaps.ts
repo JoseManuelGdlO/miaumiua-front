@@ -2,6 +2,7 @@ type MapsWindow = Window & {
   __MAPS_KEY__?: string;
   google?: {
     maps: {
+      importLibrary?: (name: string) => Promise<unknown>;
       Map: new (el: HTMLElement, opts: Record<string, unknown>) => {
         fitBounds: (b: unknown) => void;
         setCenter: (p: { lat: number; lng: number }) => void;
@@ -40,6 +41,12 @@ type MapsWindow = Window & {
 
 let mapsPromise: Promise<void> | null = null;
 
+async function asegurarDirections() {
+  const maps = (window as MapsWindow).google?.maps;
+  if (!maps || maps.DirectionsService) return;
+  if (typeof maps.importLibrary === "function") await maps.importLibrary("routes");
+}
+
 export function mapsKey() {
   const runtime = String((window as MapsWindow).__MAPS_KEY__ || "").trim();
   const baked = String(import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "").trim();
@@ -48,13 +55,15 @@ export function mapsKey() {
 
 export function loadMaps(key: string) {
   const current = window as MapsWindow;
-  if (current.google?.maps) return Promise.resolve();
+  if (current.google?.maps) return asegurarDirections();
   if (mapsPromise) return mapsPromise;
   mapsPromise = new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}`;
     script.async = true;
-    script.onload = () => resolve();
+    script.onload = () => {
+      void asegurarDirections().then(resolve, reject);
+    };
     script.onerror = () => {
       mapsPromise = null;
       reject(new Error("No se pudo cargar el mapa"));
@@ -144,7 +153,11 @@ export function minutosDesdeDirections(result: DirectionsResult): number {
 
 export function pedirTrazoCalles(maps: DirectionsMaps | null, puntos: Punto[]): Promise<TrazoCalles> {
   const vacio: TrazoCalles = { path: [], minutos: 0 };
-  if (!maps?.DirectionsService || puntos.length < 2) return Promise.resolve(vacio);
+  if (!maps?.DirectionsService) {
+    console.warn("DirectionsService no está cargado");
+    return Promise.resolve(vacio);
+  }
+  if (puntos.length < 2) return Promise.resolve(vacio);
   const tramo = (slice: Punto[]) => new Promise<TrazoCalles>((resolve) => {
     const svc = new maps.DirectionsService();
     svc.route({
@@ -154,7 +167,10 @@ export function pedirTrazoCalles(maps: DirectionsMaps | null, puntos: Punto[]): 
       travelMode: maps.TravelMode?.DRIVING || "DRIVING",
       optimizeWaypoints: false,
     }, (res, status) => {
-      if (status !== "OK") return resolve(vacio);
+      if (status !== "OK") {
+        console.warn("Directions", status);
+        return resolve(vacio);
+      }
       const result = res as DirectionsResult;
       resolve({ path: pathDesdeDirections(result), minutos: minutosDesdeDirections(result) });
     });
