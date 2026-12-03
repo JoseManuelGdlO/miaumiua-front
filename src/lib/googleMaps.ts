@@ -106,19 +106,25 @@ export function decodePolyline(encoded: string): { lat: number; lng: number }[] 
 
 type Punto = { lat: number; lng: number };
 type LatLng = { lat: () => number; lng: () => number };
+type DirectionsLeg = {
+  duration?: { value?: number };
+  steps?: Array<{ path?: LatLng[] }>;
+};
+type DirectionsResult = {
+  routes?: Array<{
+    legs?: DirectionsLeg[];
+    overview_path?: LatLng[];
+  }>;
+} | null;
 type DirectionsMaps = {
   DirectionsService?: new () => {
     route: (req: Record<string, unknown>, cb: (res: unknown, status: string) => void) => void;
   };
   TravelMode?: { DRIVING: string };
 };
+export type TrazoCalles = { path: Punto[]; minutos: number };
 
-export function pathDesdeDirections(result: {
-  routes?: Array<{
-    legs?: Array<{ steps?: Array<{ path?: LatLng[] }> }>;
-    overview_path?: LatLng[];
-  }>;
-} | null): Punto[] {
+export function pathDesdeDirections(result: DirectionsResult): Punto[] {
   const route = result?.routes?.[0];
   if (!route) return [];
   const puntos: Punto[] = [];
@@ -131,9 +137,15 @@ export function pathDesdeDirections(result: {
   return (route.overview_path || []).map((punto) => ({ lat: punto.lat(), lng: punto.lng() }));
 }
 
-export function pedirTrazoCalles(maps: DirectionsMaps | null, puntos: Punto[]): Promise<Punto[]> {
-  if (!maps?.DirectionsService || puntos.length < 2) return Promise.resolve([]);
-  const tramo = (slice: Punto[]) => new Promise<Punto[]>((resolve) => {
+export function minutosDesdeDirections(result: DirectionsResult): number {
+  const legs = result?.routes?.[0]?.legs || [];
+  return legs.reduce((suma, leg) => suma + Math.round((Number(leg.duration?.value) || 0) / 60), 0);
+}
+
+export function pedirTrazoCalles(maps: DirectionsMaps | null, puntos: Punto[]): Promise<TrazoCalles> {
+  const vacio: TrazoCalles = { path: [], minutos: 0 };
+  if (!maps?.DirectionsService || puntos.length < 2) return Promise.resolve(vacio);
+  const tramo = (slice: Punto[]) => new Promise<TrazoCalles>((resolve) => {
     const svc = new maps.DirectionsService();
     svc.route({
       origin: slice[0],
@@ -142,21 +154,25 @@ export function pedirTrazoCalles(maps: DirectionsMaps | null, puntos: Punto[]): 
       travelMode: maps.TravelMode?.DRIVING || "DRIVING",
       optimizeWaypoints: false,
     }, (res, status) => {
-      resolve(status === "OK" ? pathDesdeDirections(res as Parameters<typeof pathDesdeDirections>[0]) : []);
+      if (status !== "OK") return resolve(vacio);
+      const result = res as DirectionsResult;
+      resolve({ path: pathDesdeDirections(result), minutos: minutosDesdeDirections(result) });
     });
   });
   if (puntos.length <= 27) return tramo(puntos);
   return (async () => {
     const out: Punto[] = [];
+    let minutos = 0;
     for (let i = 0; i < puntos.length - 1;) {
       const slice = puntos.slice(i, Math.min(i + 27, puntos.length));
       const part = await tramo(slice);
-      if (!part.length) break;
-      if (out.length) out.push(...part.slice(1));
-      else out.push(...part);
+      if (!part.path.length) break;
+      minutos += part.minutos;
+      if (out.length) out.push(...part.path.slice(1));
+      else out.push(...part.path);
       i += 26;
     }
-    return out;
+    return { path: out, minutos };
   })();
 }
 
