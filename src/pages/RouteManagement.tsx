@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -131,6 +131,7 @@ const RouteManagement = () => {
   const [expandedOrderDetails, setExpandedOrderDetails] = useState<Set<number>>(new Set());
   const [rutaModal, setRutaModal] = useState<number | null>(null);
   const [asignando, setAsignando] = useState(false);
+  const paradaRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   // Cargar datos iniciales
   useEffect(() => {
@@ -532,13 +533,48 @@ const RouteManagement = () => {
   };
 
   const moverParada = async (pedidoId: number, routeId: number, direccion: "subir" | "bajar") => {
+    const route = routes.find((item) => item.id === routeId);
+    const orden = [...(route?.pedidos || [])].sort((a, b) => (Number(a.orden_entrega) || 0) - (Number(b.orden_entrega) || 0));
+    const i = orden.findIndex((item) => item.fkid_pedido === pedidoId);
+    const j = direccion === "subir" ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= orden.length) return;
+    const elA = paradaRefs.current.get(orden[i].id);
+    const elB = paradaRefs.current.get(orden[j].id);
+    const a0 = elA?.getBoundingClientRect();
+    const b0 = elB?.getBoundingClientRect();
+    const ordenA = orden[i].orden_entrega;
+    const ordenB = orden[j].orden_entrega;
+    setRoutes((prev) => prev.map((item) => {
+      if (item.id !== routeId) return item;
+      return {
+        ...item,
+        pedidos: (item.pedidos || []).map((parada) => {
+          if (parada.id === orden[i].id) return { ...parada, orden_entrega: ordenB };
+          if (parada.id === orden[j].id) return { ...parada, orden_entrega: ordenA };
+          return parada;
+        }),
+      };
+    }));
+    requestAnimationFrame(() => {
+      const play = (el: HTMLDivElement | undefined, from: DOMRect | undefined) => {
+        if (!el || !from) return;
+        const to = el.getBoundingClientRect();
+        el.style.transition = "none";
+        el.style.transform = `translateY(${from.top - to.top}px)`;
+        requestAnimationFrame(() => {
+          el.style.transition = "transform 200ms ease";
+          el.style.transform = "";
+        });
+      };
+      play(elA, a0);
+      play(elB, b0);
+    });
     try {
       const response = await routesService.moverParada(routeId, pedidoId, direccion);
-      if (response.success) {
-        loadRouteDataSilently();
-      }
+      if (!response.success) loadRouteDataSilently();
     } catch (error) {
       console.error("Error moviendo parada:", error);
+      loadRouteDataSilently();
       toast({
         title: "Error",
         description: "No se pudo cambiar el orden",
@@ -1230,6 +1266,10 @@ const RouteManagement = () => {
                               return (
                               <div
                                 key={routeOrder.id}
+                                ref={(el) => {
+                                  if (el) paradaRefs.current.set(routeOrder.id, el);
+                                  else paradaRefs.current.delete(routeOrder.id);
+                                }}
                                 className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg border"
                               >
                                 <div className="flex flex-shrink-0 flex-col items-center gap-1">
