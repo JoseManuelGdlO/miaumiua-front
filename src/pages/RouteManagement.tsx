@@ -79,21 +79,26 @@ function claseEstadoEntrega(estado?: string) {
   return "border-transparent bg-amber-100 text-amber-800";
 }
 
-function siguienteNombre(nombres: string[]) {
+function fechaDeRuta(value?: string) {
+  return String(value || "").slice(0, 10);
+}
+
+function siguienteNombre(nombres: string[], fecha: string) {
+  const dia = fechaDeRuta(fecha);
   const usados = new Set(nombres);
   let n = 1;
-  while (usados.has(`Ruta ${n}`)) n += 1;
-  return `Ruta ${n}`;
+  while (usados.has(`${dia} · ${n}`)) n += 1;
+  return `${dia} · ${n}`;
 }
 
 function esNombrePlantilla(nombre: string) {
   const n = String(nombre || "").trim();
   return /^Ruta Manual\b/i.test(n)
     || /^Ruta [A-Z](?:\s*-|$)/.test(n)
-    || /^Ruta \d+\s*-\s*\d{4}-\d{2}-\d{2}$/.test(n);
+    || /^Ruta \d+(\s*-\s*\d{4}-\d{2}-\d{2})?$/i.test(n);
 }
 
-function cambiosDeNombre(rutas: Pick<Route, "id" | "nombre_ruta">[]) {
+function cambiosDeNombre(rutas: Pick<Route, "id" | "nombre_ruta" | "fecha_ruta">[]) {
   const count = new Map<string, number>();
   for (const ruta of rutas) count.set(ruta.nombre_ruta, (count.get(ruta.nombre_ruta) || 0) + 1);
   const usados = new Set(
@@ -104,7 +109,7 @@ function cambiosDeNombre(rutas: Pick<Route, "id" | "nombre_ruta">[]) {
   const cambios: { id: number; nombre_ruta: string }[] = [];
   for (const ruta of [...rutas].sort((a, b) => a.id - b.id)) {
     if (!esNombrePlantilla(ruta.nombre_ruta) && (count.get(ruta.nombre_ruta) || 0) === 1) continue;
-    const nombre = siguienteNombre([...usados]);
+    const nombre = siguienteNombre([...usados], ruta.fecha_ruta);
     usados.add(nombre);
     if (nombre !== ruta.nombre_ruta) cambios.push({ id: ruta.id, nombre_ruta: nombre });
   }
@@ -421,7 +426,7 @@ const RouteManagement = () => {
 
     try {
       const response = await routesService.createRoute({
-        nombre_ruta: siguienteNombre(routes.map((route) => route.nombre_ruta)),
+        nombre_ruta: siguienteNombre(routes.map((route) => route.nombre_ruta), selectedDate),
         fecha_ruta: selectedDate,
         fkid_ciudad: parseInt(selectedCity),
         estado: "planificada",
@@ -853,7 +858,14 @@ const RouteManagement = () => {
               products: 'Productos',
               total: order.total,
               horario: order.horario_preferente,
+                geocode_precision: order.geocode_precision,
+                coordenadas_verificadas: Boolean(order.coordenadas_verificadas),
                 coordinates: (() => {
+                  const latPedido = Number(order.lat);
+                  const lngPedido = Number(order.lng);
+                  if (Number.isFinite(latPedido) && Number.isFinite(lngPedido) && latPedido && lngPedido) {
+                    return { lat: latPedido, lng: lngPedido };
+                  }
                   const pin = String(order.notas || "").match(/^pin:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
                   if (pin) return { lat: Number(pin[1]), lng: Number(pin[2]) };
                   const lat = Number(order.cliente?.lat);
@@ -893,7 +905,7 @@ const RouteManagement = () => {
                   if (orders.length === 0) continue;
                   
                   try {
-                    const nombre = siguienteNombre(nombres);
+                    const nombre = siguienteNombre(nombres, selectedDate);
                     nombres.push(nombre);
                     const routeResponse = await routesService.createRoute({
                       nombre_ruta: nombre,
@@ -1082,13 +1094,24 @@ const RouteManagement = () => {
                 <div id={`ruta-${route.id}`} className="scroll-mt-6 space-y-4 rounded-lg border p-4">
                   {/* Información de la Ruta */}
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge className="rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground">{route.nombre_ruta}</Badge>
-                      <Badge className={claseEstadoRuta(route.estado)}>
-                        {route.estado === 'planificada' ? 'Planificada' :
-                         route.estado === 'en_progreso' ? 'En progreso' :
-                         route.estado === 'completada' ? 'Completada' : 'Cancelada'}
-                      </Badge>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge className="rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground">{route.nombre_ruta}</Badge>
+                        <Badge className={claseEstadoRuta(route.estado)}>
+                          {route.estado === 'planificada' ? 'Planificada' :
+                           route.estado === 'en_progreso' ? 'En progreso' :
+                           route.estado === 'completada' ? 'Completada' : 'Cancelada'}
+                        </Badge>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="ml-auto gap-2"
+                        disabled={guardandoRuta === route.id}
+                        onClick={() => void guardarRuta(route.id)}
+                      >
+                        {guardandoRuta === route.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                        Guardar ruta
+                      </Button>
                     </div>
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1101,16 +1124,6 @@ const RouteManagement = () => {
                           </SelectContent>
                         </Select>
                         <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-2"
-                            disabled={guardandoRuta === route.id}
-                            onClick={() => void guardarRuta(route.id)}
-                          >
-                            {guardandoRuta === route.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                            Guardar ruta
-                          </Button>
                           <Button size="sm" className="gap-2" onClick={() => setRutaModal(route.id)}>
                             <Plus className="h-4 w-4" />
                             Agregar pedidos

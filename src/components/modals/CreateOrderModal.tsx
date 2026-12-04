@@ -34,6 +34,7 @@ import ClienteSelector from "@/components/ui/ClienteSelector";
 import { packagesService } from "@/services/packagesService";
 import type { Package } from "@/services/packagesService";
 import { AVISO_SIN_UBICAR, direccionConCp, pinDeDireccion } from "@/services/mapsService";
+import { AddressPinField, type PinPedido } from "@/components/AddressPinField";
 import { DateField } from "@/components/ui/date-field";
 import { Loader2, Plus, Trash2, Package as PackageIcon, Package2, ChevronLeft, ChevronRight, MapPin, ShoppingBag, Tag, User } from "lucide-react";
 
@@ -103,6 +104,7 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
   const [selectedPromotion, setSelectedPromotion] = useState<Promotion | null>(null);
   
   const [formData, setFormData] = useState(EMPTY_ORDER_FORM);
+  const [pinPedido, setPinPedido] = useState<PinPedido | null>(null);
   const [step, setStep] = useState(1);
   const [wasOpen, setWasOpen] = useState(open);
 
@@ -113,6 +115,7 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
     setWasOpen(open);
     if (open) {
       setFormData(EMPTY_ORDER_FORM);
+      setPinPedido(null);
       setSelectedCliente(null);
       setProducts([]);
       setPackages([]);
@@ -265,6 +268,7 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
         direccion_entrega: cliente.direccion_entrega || "",
         codigo_postal: (cliente.direccion_entrega || "").match(/\b(\d{5})\b/)?.[1] || prev.codigo_postal,
       }));
+      setPinPedido(null);
       void promotionsService.paraCliente(cliente.telefono).then((response) => {
         handlePromotionSelect(response.data?.promotion || null);
       }).catch(() => {});
@@ -272,6 +276,7 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
         const previas = (response.data?.pedidos || []).map((row) => row.direccion_entrega).filter(Boolean);
         const unicas = [...new Set([cliente.direccion_entrega || "", ...previas].map((row) => row.trim()).filter((row) => row.length >= 10))];
         setDirecciones(unicas);
+        setPinPedido(null);
       }).catch(() => setDirecciones(cliente.direccion_entrega ? [cliente.direccion_entrega] : []));
     } else {
       setSelectedCliente(null);
@@ -410,7 +415,8 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
 
       const ciudad = cities.find((row) => String(row.id) === formData.fkid_ciudad);
       const direccion = direccionConCp(formData.direccion_entrega, codigoPostal);
-      if (await pinDeDireccion(direccion, ciudad?.nombre, codigoPostal, ciudad?.departamento) === false) {
+      const pinListo = Boolean(pinPedido?.lat != null && pinPedido?.lng != null && (pinPedido.place_id || pinPedido.coordenadas_verificadas));
+      if (!pinListo && await pinDeDireccion(direccion, ciudad?.nombre, codigoPostal, ciudad?.departamento) === false) {
         toast({
           title: "Dirección sin ubicar",
           description: `${AVISO_SIN_UBICAR} El pedido se guarda, pero no va a aparecer en el mapa.`,
@@ -422,6 +428,13 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
          telefono_referencia: formData.telefono_referencia || undefined,
          email_referencia: formData.email_referencia || undefined,
          direccion_entrega: direccion,
+         ...(pinListo ? {
+           lat: pinPedido!.lat,
+           lng: pinPedido!.lng,
+           place_id: pinPedido!.place_id,
+           geocode_precision: pinPedido!.geocode_precision,
+           coordenadas_verificadas: Boolean(pinPedido!.coordenadas_verificadas),
+         } : {}),
          fkid_ciudad: parseInt(formData.fkid_ciudad),
          fecha_entrega_estimada: formData.fecha_entrega_estimada,
          ventana: cities.find((row) => String(row.id) === formData.fkid_ciudad)?.entregas_por_horario === false
@@ -704,16 +717,22 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
                           handleInputChange("direccion_entrega", direccion);
                           const cp = direccion.match(/\b(\d{5})\b/)?.[1];
                           if (cp) handleInputChange("codigo_postal", cp);
+                          setPinPedido(null);
                         }}>{direccion}</button>
                       ))}
                     </div>
                   ) : null}
-                  <Textarea
-                    id="direccion_entrega"
-                    value={formData.direccion_entrega}
-                    onChange={(e) => handleInputChange("direccion_entrega", e.target.value)}
-                    placeholder="Av. Principal, Edificio ABC, Piso 2, Apartamento 201"
-                    rows={3}
+                  <AddressPinField
+                    direccion={formData.direccion_entrega}
+                    codigoPostal={formData.codigo_postal}
+                    onDireccion={(value) => handleInputChange("direccion_entrega", value)}
+                    onCodigoPostal={(value) => handleInputChange("codigo_postal", value)}
+                    pin={pinPedido}
+                    onPin={setPinPedido}
+                    onAvisoCp={() => toast({
+                      title: "Código postal",
+                      description: "No vimos 5 dígitos en la dirección. Llénalo a mano.",
+                    })}
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

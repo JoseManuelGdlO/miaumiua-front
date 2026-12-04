@@ -6,6 +6,10 @@ const API_BASE_URL = config.apiBaseUrl;
 
 export const AVISO_SIN_UBICAR = 'Esa dirección no se encontró en el mapa de esa ciudad. Comunícate a soporte para confirmarla.';
 
+export function cpDeDireccion(texto: string) {
+  return String(texto || '').match(/\b(\d{5})\b/)?.[1] || '';
+}
+
 export function direccionConCp(direccion: string, cp?: string) {
   const d = String(direccion || '').trim();
   const c = String(cp || '').replace(/\D/g, '').slice(0, 5);

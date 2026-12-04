@@ -344,6 +344,13 @@ interface Order {
   estado?: string; // Estado/departamento
   ciudad?: string; // Nombre de la ciudad
   horario?: string | null;
+  geocode_precision?: string | null;
+  coordenadas_verificadas?: boolean;
+}
+
+function pinChueco(order: Order) {
+  const prec = String(order.geocode_precision || "");
+  return (prec === "APPROXIMATE" || prec === "GEOMETRIC_CENTER") && !order.coordenadas_verificadas;
 }
 
 const CORTE_TARDE_MIN = 12 * 60;
@@ -435,6 +442,11 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
       const sinUbicar: string[] = [];
 
       for (const order of orders) {
+        if (pinChueco(order)) {
+          sinUbicar.push(order.orderNumber || String(order.id));
+          noUbicados.push(order);
+          continue;
+        }
         let coords = puntoNumero(order.coordinates);
         if (!coords || esCentroCiudad(coords)) {
           const { streetAddress, colonia, codigo_postal } = parseAddressParts(order.address);

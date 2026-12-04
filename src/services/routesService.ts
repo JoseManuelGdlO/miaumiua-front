@@ -158,6 +158,11 @@ export interface AvailableOrder {
   id: number;
   numero_pedido?: string;
   direccion_entrega?: string;
+  lat?: number | null;
+  lng?: number | null;
+  place_id?: string | null;
+  geocode_precision?: string | null;
+  coordenadas_verificadas?: boolean;
   fkid_ciudad?: number;
   total: number;
   estado: string;
