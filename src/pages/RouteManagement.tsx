@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -79,10 +79,44 @@ function claseEstadoEntrega(estado?: string) {
   return "border-transparent bg-amber-100 text-amber-800";
 }
 
-function tituloEnCrear(route: { nombre_ruta: string; fecha_ruta: string }) {
-  const fecha = new Date(route.fecha_ruta).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  if (route.nombre_ruta.startsWith("Ruta Manual")) return `Ruta Manual - ${fecha}`;
-  return route.nombre_ruta;
+function siguienteNombre(nombres: string[]) {
+  const usados = new Set(nombres);
+  let n = 1;
+  while (usados.has(`Ruta ${n}`)) n += 1;
+  return `Ruta ${n}`;
+}
+
+function esNombrePlantilla(nombre: string) {
+  const n = String(nombre || "").trim();
+  return /^Ruta Manual\b/i.test(n)
+    || /^Ruta [A-Z](?:\s*-|$)/.test(n)
+    || /^Ruta \d+\s*-\s*\d{4}-\d{2}-\d{2}$/.test(n);
+}
+
+function cambiosDeNombre(rutas: Pick<Route, "id" | "nombre_ruta">[]) {
+  const count = new Map<string, number>();
+  for (const ruta of rutas) count.set(ruta.nombre_ruta, (count.get(ruta.nombre_ruta) || 0) + 1);
+  const usados = new Set(
+    rutas
+      .filter((ruta) => !esNombrePlantilla(ruta.nombre_ruta) && count.get(ruta.nombre_ruta) === 1)
+      .map((ruta) => ruta.nombre_ruta),
+  );
+  const cambios: { id: number; nombre_ruta: string }[] = [];
+  for (const ruta of [...rutas].sort((a, b) => a.id - b.id)) {
+    if (!esNombrePlantilla(ruta.nombre_ruta) && (count.get(ruta.nombre_ruta) || 0) === 1) continue;
+    const nombre = siguienteNombre([...usados]);
+    usados.add(nombre);
+    if (nombre !== ruta.nombre_ruta) cambios.push({ id: ruta.id, nombre_ruta: nombre });
+  }
+  return cambios;
+}
+
+async function persistirNombresUnicos(rutas: Route[]) {
+  const cambios = cambiosDeNombre(rutas);
+  if (!cambios.length) return rutas;
+  await Promise.all(cambios.map((cambio) => routesService.updateRoute(cambio.id, { nombre_ruta: cambio.nombre_ruta })));
+  const byId = new Map(cambios.map((cambio) => [cambio.id, cambio.nombre_ruta]));
+  return rutas.map((ruta) => (byId.has(ruta.id) ? { ...ruta, nombre_ruta: byId.get(ruta.id)! } : ruta));
 }
 
 function textoEstadoEntrega(estado?: string) {
@@ -131,6 +165,8 @@ const RouteManagement = () => {
   const [expandedOrderDetails, setExpandedOrderDetails] = useState<Set<number>>(new Set());
   const [rutaModal, setRutaModal] = useState<number | null>(null);
   const [asignando, setAsignando] = useState(false);
+  const [focusRutaId, setFocusRutaId] = useState<number | null>(null);
+  const [guardandoRuta, setGuardandoRuta] = useState<number | null>(null);
   const paradaRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   // Cargar datos iniciales
@@ -150,6 +186,14 @@ const RouteManagement = () => {
     if (!ruta || !routes.some((route) => String(route.id) === ruta)) return;
     document.getElementById(`ruta-${ruta}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [routes, searchParams]);
+
+  useEffect(() => {
+    if (focusRutaId == null) return;
+    const el = document.getElementById(`ruta-${focusRutaId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    setFocusRutaId(null);
+  }, [focusRutaId, routes]);
 
   const loadInitialData = async () => {
     try {
@@ -205,7 +249,12 @@ const RouteManagement = () => {
       // Cargar rutas del día
       const routesResponse = await routesService.getRoutesByDate(selectedDate, parseInt(selectedCity));
       if (routesResponse.success) {
-        setRoutes(routesResponse.data.rutas || []);
+        const raw = routesResponse.data.rutas || [];
+        try {
+          setRoutes(await persistirNombresUnicos(raw));
+        } catch {
+          setRoutes(raw);
+        }
       }
 
       // Cargar pedidos no asignados
@@ -238,7 +287,12 @@ const RouteManagement = () => {
       // Cargar rutas del día
       const routesResponse = await routesService.getRoutesByDate(selectedDate, parseInt(selectedCity));
       if (routesResponse.success) {
-        setRoutes(routesResponse.data.rutas || []);
+        const raw = routesResponse.data.rutas || [];
+        try {
+          setRoutes(await persistirNombresUnicos(raw));
+        } catch {
+          setRoutes(raw);
+        }
       }
 
       // Cargar pedidos no asignados
@@ -257,146 +311,6 @@ const RouteManagement = () => {
       // Solo mostrar error si es crítico, no para operaciones de drag and drop
     }
   };
-
-  // Datos de ejemplo de pedidos del día (mantener para compatibilidad con componentes existentes)
-  const allOrders = [
-    {
-      id: 1,
-      orderNumber: "MM-2024-0001",
-      customer: "María González",
-      phone: "+52 55 1234 5678",
-      address: "Calle 127 #15-45, Apto 502",
-      city: "Ciudad de México",
-      zone: "Polanco",
-      products: "2x Arena Premium 10kg",
-      total: 90000,
-      coordinates: { lat: 19.4326, lng: -99.1332 },
-      route: null,
-      driver: null
-    },
-    {
-      id: 2,
-      orderNumber: "MM-2024-0006",
-      customer: "Roberto Silva", 
-      phone: "+57 312 567 8901",
-      address: "Carrera 15 #85-20, Casa 12",
-      city: "Ciudad de México",
-      zone: "Roma Norte", 
-      products: "1x Arena Antibacterial 5kg",
-      total: 28000,
-      coordinates: { lat: 19.4200, lng: -99.1600 },
-      route: null,
-      driver: null
-    },
-    {
-      id: 3,
-      orderNumber: "MM-2024-0007",
-      customer: "Carmen Vega",
-      phone: "+57 315 678 9012", 
-      address: "Calle 100 #20-30, Torre B",
-      city: "Ciudad de México",
-      zone: "Condesa",
-      products: "3x Arena Perfumada 15kg",
-      total: 156000,
-      coordinates: { lat: 19.4100, lng: -99.1700 },
-      route: null,
-      driver: null
-    },
-    {
-      id: 4,
-      orderNumber: "MM-2024-0008", 
-      customer: "Diego Morales",
-      phone: "+57 318 789 0123",
-      address: "Avenida 68 #45-67, Apto 801",
-      city: "Ciudad de México",
-      zone: "Santa Fe",
-      products: "2x Arena Ultra 12kg", 
-      total: 116000,
-      coordinates: { lat: 19.3600, lng: -99.2600 },
-      route: null,
-      driver: null
-    },
-    {
-      id: 5,
-      orderNumber: "MM-2024-0009",
-      customer: "Elena Ruiz",
-      phone: "+57 320 890 1234",
-      address: "Calle 53 #10-15, Local 3", 
-      city: "Ciudad de México",
-      zone: "Centro",
-      products: "1x Arena Básica 8kg",
-      total: 18000,
-      coordinates: { lat: 19.4270, lng: -99.1276 },
-      route: null,
-      driver: null
-    },
-    {
-      id: 6,
-      orderNumber: "MM-2024-0010",
-      customer: "Fernando Castro",
-      phone: "+57 301 901 2345",
-      address: "Carrera 7 #75-40, Oficina 501", 
-      city: "Ciudad de México", 
-      zone: "Del Valle",
-      products: "4x Arena Premium 10kg",
-      total: 180000,
-      coordinates: { lat: 19.3800, lng: -99.1500 },
-      route: null,
-      driver: null
-    },
-    // Guadalajara
-    {
-      id: 7,
-      orderNumber: "MM-2024-0011",
-      customer: "Carlos Ramírez",
-      phone: "+57 315 987 6543",
-      address: "Carrera 70 #45-12, Casa 15",
-      city: "Guadalajara", 
-      zone: "Providencia",
-      products: "3x Arena Antibacterial 5kg",
-      total: 84000,
-      coordinates: { lat: 20.6597, lng: -103.3496 },
-      route: null,
-      driver: null
-    },
-    {
-      id: 8,
-      orderNumber: "MM-2024-0012",
-      customer: "Sofía Herrera",
-      phone: "+57 304 123 4567",
-      address: "Calle 10 #40-25, Torre 2",
-      city: "Guadalajara",
-      zone: "Chapultepec", 
-      products: "2x Arena Perfumada 15kg",
-      total: 104000,
-      coordinates: { lat: 20.6700, lng: -103.3600 },
-      route: null,
-      driver: null
-    }
-  ];
-
-  // Variables calculadas para compatibilidad con componentes existentes
-  const filteredOrders = useMemo(() => {
-    return allOrders.filter(order => 
-      selectedCity ? order.city === selectedCity : true
-    );
-  }, [selectedCity]);
-
-  const unassignedOrders = useMemo(() => {
-    const assignedOrderIds = new Set();
-    routes.forEach(route => {
-      if (route.pedidos) {
-        route.pedidos.forEach(pedido => assignedOrderIds.add(pedido.fkid_pedido));
-      }
-    });
-    return filteredOrders.filter(order => !assignedOrderIds.has(order.id));
-  }, [filteredOrders, routes]);
-
-  const createNewRoute = () => {
-    // Esta función ya no es necesaria ya que usamos el backend
-    // Se mantiene por compatibilidad pero no hace nada
-  };
-
 
   const assignDriverToRoute = async (routeId: string, driverId: number, showToast: boolean = false) => {
     try {
@@ -507,7 +421,7 @@ const RouteManagement = () => {
 
     try {
       const response = await routesService.createRoute({
-        nombre_ruta: `Ruta Manual - ${new Date().toLocaleString()}`,
+        nombre_ruta: siguienteNombre(routes.map((route) => route.nombre_ruta)),
         fecha_ruta: selectedDate,
         fkid_ciudad: parseInt(selectedCity),
         estado: "planificada",
@@ -519,8 +433,9 @@ const RouteManagement = () => {
           title: "Ruta creada",
           description: "La ruta ha sido creada exitosamente",
         });
+        const nuevaId = Number(response.data?.id);
         await loadRouteData();
-        document.getElementById("rutas-creadas")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (Number.isFinite(nuevaId)) setFocusRutaId(nuevaId);
       }
     } catch (error) {
       console.error('Error creando ruta:', error);
@@ -792,9 +707,32 @@ const RouteManagement = () => {
     });
   };
 
-  const guardar = async () => {
-    await loadRouteDataSilently();
-    toast({ title: "Cambios guardados", description: "La ruta quedó actualizada." });
+  const guardarRuta = async (routeId: number) => {
+    const route = routes.find((item) => item.id === routeId);
+    if (!route) return;
+    setGuardandoRuta(routeId);
+    try {
+      await routesService.updateRoute(routeId, {
+        nombre_ruta: route.nombre_ruta,
+        ...(route.repartidor ? { fkid_repartidor: route.repartidor.id } : {}),
+        estado: route.estado,
+        notas: route.notas,
+      });
+      const res = await routesService.getRouteById(routeId);
+      if (res.success && res.data) {
+        setRoutes((prev) => prev.map((item) => (item.id === routeId ? res.data : item)));
+      }
+      toast({ title: "Ruta guardada", description: route.nombre_ruta });
+    } catch (error) {
+      console.error("Error guardando ruta:", error);
+      toast({
+        title: "Error",
+        description: "No se pudo guardar esta ruta",
+        variant: "destructive",
+      });
+    } finally {
+      setGuardandoRuta(null);
+    }
   };
 
   const downloadRoutePDF = (route: Route) => {
@@ -948,13 +886,17 @@ const RouteManagement = () => {
                 let routesCreated = 0;
                 let routesWithOrders = 0;
                 let totalOrdersAssigned = 0;
+                const nombres = routes.map((route) => route.nombre_ruta);
+                let primeraNueva: number | null = null;
                 
                 for (const [routeId, orders] of routeEntries) {
                   if (orders.length === 0) continue;
                   
                   try {
+                    const nombre = siguienteNombre(nombres);
+                    nombres.push(nombre);
                     const routeResponse = await routesService.createRoute({
-                      nombre_ruta: `Ruta ${routeId} - ${selectedDate}`,
+                      nombre_ruta: nombre,
                       fecha_ruta: selectedDate,
                       fkid_ciudad: parseInt(selectedCity),
                       ...(chosen ? { fkid_repartidor: chosen.id } : {}),
@@ -966,6 +908,7 @@ const RouteManagement = () => {
                     if (routeResponse.success && routeResponse.data?.id) {
                       routesCreated++;
                       const routeIdNum = parseInt(routeResponse.data.id.toString());
+                      if (primeraNueva == null) primeraNueva = routeIdNum;
                       console.log(`[DEBUG] ✅ Ruta creada con ID: ${routeIdNum}`);
                       console.log(`[DEBUG] Estructura completa de respuesta:`, JSON.stringify(routeResponse, null, 2));
                       
@@ -1088,8 +1031,8 @@ const RouteManagement = () => {
                   });
                 }
                 
-                // Recargar datos
-                loadRouteData();
+                await loadRouteData();
+                if (primeraNueva != null) setFocusRutaId(primeraNueva);
               } catch (error) {
                 console.error('Error creando rutas optimizadas:', error);
                 toast({
@@ -1123,27 +1066,24 @@ const RouteManagement = () => {
         </Card>
       ) : (
         <Card>
-          <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Navigation className="h-5 w-5 text-primary" />
-                Rutas creadas ({routes.length})
-              </CardTitle>
-              <CardDescription>
-                Los cambios se guardan al momento
-              </CardDescription>
-            </div>
-            <Button onClick={() => void guardar()}>Guardar</Button>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Navigation className="h-5 w-5 text-primary" />
+              Rutas creadas ({routes.length})
+            </CardTitle>
+            <CardDescription>
+              Los cambios se guardan al momento. Guardar ruta confirma esa ruta.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
               {routes.map((route) => (
                 <DropZone key={route.id} id={`route-${route.id}`}>
-                <div id={`ruta-${route.id}`} className="space-y-4 rounded-lg border p-4">
+                <div id={`ruta-${route.id}`} className="scroll-mt-6 space-y-4 rounded-lg border p-4">
                   {/* Información de la Ruta */}
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge className="rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground">{tituloEnCrear(route)}</Badge>
+                      <Badge className="rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground">{route.nombre_ruta}</Badge>
                       <Badge className={claseEstadoRuta(route.estado)}>
                         {route.estado === 'planificada' ? 'Planificada' :
                          route.estado === 'en_progreso' ? 'En progreso' :
@@ -1161,6 +1101,16 @@ const RouteManagement = () => {
                           </SelectContent>
                         </Select>
                         <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-2"
+                            disabled={guardandoRuta === route.id}
+                            onClick={() => void guardarRuta(route.id)}
+                          >
+                            {guardandoRuta === route.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                            Guardar ruta
+                          </Button>
                           <Button size="sm" className="gap-2" onClick={() => setRutaModal(route.id)}>
                             <Plus className="h-4 w-4" />
                             Agregar pedidos
