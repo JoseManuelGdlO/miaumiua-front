@@ -47,6 +47,12 @@ async function asegurarDirections() {
   if (typeof maps.importLibrary === "function") await maps.importLibrary("routes");
 }
 
+async function asegurarPlaces() {
+  const maps = (window as MapsWindow).google?.maps as { places?: unknown; importLibrary?: (name: string) => Promise<unknown> } | undefined;
+  if (!maps || maps.places) return;
+  if (typeof maps.importLibrary === "function") await maps.importLibrary("places");
+}
+
 export function mapsKey() {
   const runtime = String((window as MapsWindow).__MAPS_KEY__ || "").trim();
   const baked = String(import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "").trim();
@@ -55,14 +61,14 @@ export function mapsKey() {
 
 export function loadMaps(key: string) {
   const current = window as MapsWindow;
-  if (current.google?.maps) return asegurarDirections();
+  if (current.google?.maps) return Promise.all([asegurarDirections(), asegurarPlaces()]).then(() => undefined);
   if (mapsPromise) return mapsPromise;
   mapsPromise = new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}`;
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places`;
     script.async = true;
     script.onload = () => {
-      void asegurarDirections().then(resolve, reject);
+      void Promise.all([asegurarDirections(), asegurarPlaces()]).then(() => resolve(), reject);
     };
     script.onerror = () => {
       mapsPromise = null;

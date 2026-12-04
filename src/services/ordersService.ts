@@ -31,6 +31,8 @@ export function fechaEntregaDia(value?: string | null) {
   return match ? match[1] : '';
 }
 
+export type GeocodePrecision = 'ROOFTOP' | 'RANGE_INTERPOLATED' | 'GEOMETRIC_CENTER' | 'APPROXIMATE';
+
 // Interfaces para Pedidos
 export interface Order {
   id: number;
@@ -39,6 +41,11 @@ export interface Order {
   telefono_referencia?: string;
   email_referencia?: string;
   direccion_entrega: string;
+  lat?: number | null;
+  lng?: number | null;
+  place_id?: string | null;
+  geocode_precision?: GeocodePrecision | null;
+  coordenadas_verificadas?: boolean;
   fkid_ciudad: number;
   fecha_entrega_estimada?: string;
   horario_preferente?: string | null;
@@ -107,6 +114,11 @@ export interface CreateOrderData {
   telefono_referencia?: string;
   email_referencia?: string;
   direccion_entrega: string;
+  lat?: number | null;
+  lng?: number | null;
+  place_id?: string | null;
+  geocode_precision?: GeocodePrecision | null;
+  coordenadas_verificadas?: boolean;
   fkid_ciudad: number;
   fecha_entrega_estimada?: string;
   horario_preferente?: string | null;
@@ -135,6 +147,11 @@ export interface UpdateOrderData {
   telefono_referencia?: string;
   email_referencia?: string;
   direccion_entrega?: string;
+  lat?: number | null;
+  lng?: number | null;
+  place_id?: string | null;
+  geocode_precision?: GeocodePrecision | null;
+  coordenadas_verificadas?: boolean;
   fkid_ciudad?: number;
   fecha_entrega_estimada?: string;
   horario_preferente?: string | null;

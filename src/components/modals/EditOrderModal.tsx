@@ -46,6 +46,7 @@ import ClienteSelector from "@/components/ui/ClienteSelector";
 import { packagesService } from "@/services/packagesService";
 import type { Package } from "@/services/packagesService";
 import { AVISO_SIN_UBICAR, direccionConCp, pinDeDireccion } from "@/services/mapsService";
+import { AddressPinField, type PinPedido } from "@/components/AddressPinField";
 import { ConfirmCloseDialog, useConfirmClose } from "@/components/ConfirmClose";
 
 interface ProductFormData {
@@ -105,6 +106,7 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
     codigo_promocion: ""
   });
   const [baseline, setBaseline] = useState("");
+  const [pinPedido, setPinPedido] = useState<PinPedido | null>(null);
 
   // Cargar datos iniciales
   useEffect(() => {
@@ -176,6 +178,15 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
       codigo_promocion: order.codigo_promocion || ""
     };
     setFormData(nextForm);
+    const lat = Number(order.lat);
+    const lng = Number(order.lng);
+    setPinPedido(Number.isFinite(lat) && Number.isFinite(lng) && lat && lng ? {
+      lat,
+      lng,
+      place_id: order.place_id,
+      geocode_precision: order.geocode_precision,
+      coordenadas_verificadas: Boolean(order.coordenadas_verificadas),
+    } : null);
 
     // Cargar cliente seleccionado
     if (order.fkid_cliente) {
@@ -379,6 +390,7 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
         direccion_entrega: cliente.direccion_entrega || "",
         codigo_postal: (cliente.direccion_entrega || "").match(/\b(\d{5})\b/)?.[1] || prev.codigo_postal,
       }));
+      setPinPedido(null);
       void promotionsService.paraCliente(cliente.telefono).then((response) => {
         handlePromotionSelect(response.data?.promotion || null);
       }).catch(() => {});
@@ -503,7 +515,8 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
     try {
       const ciudad = cities.find((row) => String(row.id) === formData.fkid_ciudad) || order.ciudad;
       const direccion = direccionConCp(formData.direccion_entrega, codigoPostal);
-      if (await pinDeDireccion(direccion, ciudad?.nombre, codigoPostal, ciudad?.departamento) === false) {
+      const pinListo = Boolean(pinPedido?.lat != null && pinPedido?.lng != null && (pinPedido.place_id || pinPedido.coordenadas_verificadas));
+      if (!pinListo && await pinDeDireccion(direccion, ciudad?.nombre, codigoPostal, ciudad?.departamento) === false) {
         toast({
           title: "Dirección sin ubicar",
           description: `${AVISO_SIN_UBICAR} El pedido se guarda, pero no va a aparecer en el mapa.`,
@@ -515,6 +528,19 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
         telefono_referencia: formData.telefono_referencia || undefined,
         email_referencia: formData.email_referencia || undefined,
         direccion_entrega: direccion,
+        ...(pinListo ? {
+          lat: pinPedido!.lat,
+          lng: pinPedido!.lng,
+          place_id: pinPedido!.place_id,
+          geocode_precision: pinPedido!.geocode_precision,
+          coordenadas_verificadas: Boolean(pinPedido!.coordenadas_verificadas),
+        } : !pinPedido ? {
+          lat: null,
+          lng: null,
+          place_id: null,
+          geocode_precision: null,
+          coordenadas_verificadas: false,
+        } : {}),
         fkid_ciudad: parseInt(formData.fkid_ciudad),
         fecha_entrega_estimada: formData.fecha_entrega_estimada,
         ventana: cities.find((row) => String(row.id) === formData.fkid_ciudad)?.entregas_por_horario === false
@@ -761,16 +787,18 @@ const EditOrderModal = ({ open, onOpenChange, order, onOrderUpdated }: EditOrder
 
               <div className="space-y-2">
                 <Label htmlFor="direccion_entrega">Dirección de Entrega *</Label>
-                <div className="relative">
-                  <MapPin className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="direccion_entrega"
-                    value={formData.direccion_entrega}
-                    onChange={(e) => setFormData(prev => ({ ...prev, direccion_entrega: e.target.value }))}
-                    className="pl-8"
-                    placeholder="Dirección completa de entrega"
-                  />
-                </div>
+                <AddressPinField
+                  direccion={formData.direccion_entrega}
+                  codigoPostal={formData.codigo_postal}
+                  onDireccion={(value) => setFormData((prev) => ({ ...prev, direccion_entrega: value }))}
+                  onCodigoPostal={(value) => setFormData((prev) => ({ ...prev, codigo_postal: value }))}
+                  pin={pinPedido}
+                  onPin={setPinPedido}
+                  onAvisoCp={() => toast({
+                    title: "Código postal",
+                    description: "No vimos 5 dígitos en la dirección. Llénalo a mano.",
+                  })}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="codigo_postal">Código postal *</Label>
