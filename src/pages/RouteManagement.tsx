@@ -1094,13 +1094,24 @@ const RouteManagement = () => {
                 <div id={`ruta-${route.id}`} className="scroll-mt-6 space-y-4 rounded-lg border p-4">
                   {/* Información de la Ruta */}
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge className="rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground">{route.nombre_ruta}</Badge>
-                      <Badge className={claseEstadoRuta(route.estado)}>
-                        {route.estado === 'planificada' ? 'Planificada' :
-                         route.estado === 'en_progreso' ? 'En progreso' :
-                         route.estado === 'completada' ? 'Completada' : 'Cancelada'}
-                      </Badge>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge className="rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground">{route.nombre_ruta}</Badge>
+                        <Badge className={claseEstadoRuta(route.estado)}>
+                          {route.estado === 'planificada' ? 'Planificada' :
+                           route.estado === 'en_progreso' ? 'En progreso' :
+                           route.estado === 'completada' ? 'Completada' : 'Cancelada'}
+                        </Badge>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="ml-auto gap-2"
+                        disabled={guardandoRuta === route.id}
+                        onClick={() => void guardarRuta(route.id)}
+                      >
+                        {guardandoRuta === route.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                        Guardar ruta
+                      </Button>
                     </div>
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1113,16 +1124,6 @@ const RouteManagement = () => {
                           </SelectContent>
                         </Select>
                         <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-2"
-                            disabled={guardandoRuta === route.id}
-                            onClick={() => void guardarRuta(route.id)}
-                          >
-                            {guardandoRuta === route.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                            Guardar ruta
-                          </Button>
                           <Button size="sm" className="gap-2" onClick={() => setRutaModal(route.id)}>
                             <Plus className="h-4 w-4" />
                             Agregar pedidos
