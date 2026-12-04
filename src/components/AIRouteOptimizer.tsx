@@ -631,19 +631,19 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
               <SelectItem value="circular" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>En círculo</span>
-                  <span className="text-xs text-muted-foreground">Sale por la colonia de la bodega (1, 2…) y recorre el resto al revés si así se llega antes, para terminar cerca de la bodega.</span>
+                  <span className="text-xs text-muted-foreground">Ignora el horario preferente. Sale por la colonia, barre la periferia y deja el centro al volver a la bodega (mismo criterio que Spoke).</span>
                 </span>
               </SelectItem>
               <SelectItem value="distancia" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>Más rápida</span>
-                  <span className="text-xs text-muted-foreground">Google ordena las paradas de ese día por tiempo de manejo. Un día sale al norte, otro al oeste: lo que sea más corto con esos pedidos.</span>
+                  <span className="text-xs text-muted-foreground">Mismo barrido que en círculo: el más corto en calle, sin horario. Un día sale al sur, otro al norte, según esos pedidos.</span>
                 </span>
               </SelectItem>
               <SelectItem value="hora" className="items-start whitespace-normal py-2">
                 <span className="flex flex-col gap-0.5">
                   <span>Por horario</span>
-                  <span className="text-xs text-muted-foreground">Mañana primero, tarde después. Los sin preferencia van en el hueco que menos desvío agrega.</span>
+                  <span className="text-xs text-muted-foreground">Mismo barrido Spoke, pero mañana completa y luego tarde. Los sin preferencia van en el hueco que menos desvío agrega.</span>
                 </span>
               </SelectItem>
             </SelectContent>
@@ -750,7 +750,7 @@ const AIRouteOptimizer: React.FC<AIRouteOptimizerProps> = ({
         <Alert>
           <Sparkles className="h-4 w-4" />
           <AlertDescription className="text-sm">
-            <strong>¿Cómo funciona?</strong> Google arma el circuito de ese día. En círculo deja hecha la colonia de salida y, si el resto se fue al norte, lo recorre al revés (21 hacia el 3). Más rápida usa el mismo criterio de tiempo. Por horario pone la mañana antes que la tarde.
+            <strong>¿Cómo funciona?</strong> En círculo y más rápida arman el recorrido geográfico (colonia → periferia → centro al volver), sin mirar horario. Por horario usa el mismo barrido, primero la mañana y después la tarde.
           </AlertDescription>
         </Alert>
       </CardContent>
