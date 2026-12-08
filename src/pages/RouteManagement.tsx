@@ -144,8 +144,33 @@ function pinDeNotas(notas?: string | null) {
   return { lat: Number(pin[1]), lng: Number(pin[2]) };
 }
 
-function puntoPedido(order?: { notas?: string | null; cliente?: { lat?: number | null; lng?: number | null } | null } | null) {
-  return pinDeNotas(order?.notas) || puntoCliente(order?.cliente);
+function mismaDireccion(a?: string | null, b?: string | null) {
+  return String(a || "").trim().toLowerCase() !== "" && String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+}
+
+function puntoPedido(order?: { notas?: string | null; lat?: number | null; lng?: number | null; direccion_entrega?: string | null; cliente?: { lat?: number | null; lng?: number | null; direccion_entrega?: string | null } | null } | null) {
+  return pinDeNotas(order?.notas)
+    || puntoCliente(order)
+    || (mismaDireccion(order?.direccion_entrega, order?.cliente?.direccion_entrega) ? puntoCliente(order?.cliente) : undefined);
+}
+
+function paradasDeRuta(pedidos: Route["pedidos"]) {
+  const vistos = new Map<string, string>();
+  return (pedidos || []).map((parada) => {
+    const direccion = parada.pedido?.direccion_entrega || "";
+    const propio = puntoCliente({ lat: parada.lat, lng: parada.lng }) || puntoCliente(parada.pedido);
+    const clave = propio ? `${propio.lat.toFixed(5)},${propio.lng.toFixed(5)}` : "";
+    const previa = clave ? vistos.get(clave) : undefined;
+    if (clave && !previa) vistos.set(clave, direccion.trim().toLowerCase());
+    const repetido = Boolean(previa && previa !== direccion.trim().toLowerCase());
+    return {
+      lat: repetido ? undefined : propio?.lat,
+      lng: repetido ? undefined : propio?.lng,
+      orden_entrega: parada.orden_entrega,
+      numero: parada.pedido?.numero_pedido,
+      direccion,
+    };
+  });
 }
 
 function irAlMapa(rutaId: number) {
@@ -721,7 +746,7 @@ const RouteManagement = () => {
         nombre_ruta: route.nombre_ruta,
         ...(route.repartidor ? { fkid_repartidor: route.repartidor.id } : {}),
         estado: route.estado,
-        notas: route.notas,
+        ...(route.notas ? { notas: route.notas } : {}),
       });
       const res = await routesService.getRouteById(routeId);
       if (res.success && res.data) {
@@ -732,7 +757,7 @@ const RouteManagement = () => {
       console.error("Error guardando ruta:", error);
       toast({
         title: "Error",
-        description: "No se pudo guardar esta ruta",
+        description: error instanceof Error ? error.message : "No se pudo guardar esta ruta",
         variant: "destructive",
       });
     } finally {
@@ -1478,17 +1503,7 @@ const RouteManagement = () => {
                     <MapaRutaPlaneada
                       ciudad={route.ciudad?.nombre || null}
                       bodegaDireccion={cities.find((city) => String(city.id) === selectedCity)?.direccion_operaciones || null}
-                      paradas={(route.pedidos || []).map((parada) => {
-                        const punto = puntoCliente({ lat: parada.lat, lng: parada.lng })
-                          || puntoCliente(parada.pedido?.cliente);
-                        return {
-                          lat: punto?.lat,
-                          lng: punto?.lng,
-                          orden_entrega: parada.orden_entrega,
-                          numero: parada.pedido?.numero_pedido,
-                          direccion: parada.pedido?.direccion_entrega,
-                        };
-                      })}
+                      paradas={paradasDeRuta(route.pedidos || [])}
                       polylineEncoded={route.polyline_encoded}
                       tiempoEstimado={Number(route.tiempo_estimado) || null}
                       distanciaEstimada={Number(route.distancia_estimada) || null}
