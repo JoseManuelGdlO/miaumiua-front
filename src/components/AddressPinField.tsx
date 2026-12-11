@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { cpDeDireccion } from "@/services/mapsService";
-import { loadMaps, mapsApi, mapsKey } from "@/lib/googleMaps";
+import { loadMaps, mapsApi, mapsAuthOk, mapsKey, onMapsAuthFailure } from "@/lib/googleMaps";
 import type { GeocodePrecision } from "@/services/ordersService";
 
 export type PinPedido = {
@@ -64,16 +64,22 @@ export function AddressPinField({
   useEffect(() => {
     if (!key) return;
     let cancelled = false;
+    const offAuth = onMapsAuthFailure(() => {
+      if (!cancelled) setMapsOk(false);
+    });
     loadMaps(key).then(() => {
-      if (!cancelled) setMapsOk(true);
+      if (!cancelled) setMapsOk(mapsAuthOk());
     }).catch(() => {
       if (!cancelled) setMapsOk(false);
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      offAuth();
+    };
   }, [key]);
 
   useEffect(() => {
-    if (!mapsOk || !inputRef.current) return;
+    if (!mapsOk || !mapsAuthOk() || !inputRef.current) return;
     const maps = mapsApi() as {
       places?: {
         Autocomplete: new (el: HTMLInputElement, opts: Record<string, unknown>) => {
@@ -120,7 +126,7 @@ export function AddressPinField({
   }, [mapsOk]);
 
   useEffect(() => {
-    if (!mapsOk || !mapRef.current || !pin) return;
+    if (!mapsOk || !mapsAuthOk() || !mapRef.current || !pin) return;
     const maps = mapsApi() as {
       Map: new (el: HTMLElement, opts: Record<string, unknown>) => { setCenter: (p: { lat: number; lng: number }) => void };
       Marker: new (opts: Record<string, unknown>) => {

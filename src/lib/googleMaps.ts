@@ -1,5 +1,8 @@
+import { vigilarAvisoMaps } from "./maps-auth.mjs";
+
 type MapsWindow = Window & {
   __MAPS_KEY__?: string;
+  gm_authFailure?: () => void;
   google?: {
     maps: {
       importLibrary?: (name: string) => Promise<unknown>;
@@ -40,6 +43,31 @@ type MapsWindow = Window & {
 };
 
 let mapsPromise: Promise<void> | null = null;
+let mapsAuthFailed = false;
+let avisoMapsOff: (() => void) | null = null;
+const authListeners = new Set<() => void>();
+
+export function mapsAuthOk() {
+  return !mapsAuthFailed;
+}
+
+export function onMapsAuthFailure(cb: () => void) {
+  authListeners.add(cb);
+  return () => { authListeners.delete(cb); };
+}
+
+function prepararAuthMaps() {
+  const current = window as MapsWindow;
+  const prev = current.gm_authFailure;
+  current.gm_authFailure = () => {
+    mapsAuthFailed = true;
+    for (const cb of authListeners) cb();
+    if (typeof prev === "function") prev();
+  };
+  if (!avisoMapsOff && typeof document !== "undefined") {
+    avisoMapsOff = vigilarAvisoMaps(document.body);
+  }
+}
 
 async function asegurarDirections() {
   const maps = (window as MapsWindow).google?.maps;
@@ -61,6 +89,7 @@ export function mapsKey() {
 
 export function loadMaps(key: string) {
   const current = window as MapsWindow;
+  prepararAuthMaps();
   if (current.google?.maps) return Promise.all([asegurarDirections(), asegurarPlaces()]).then(() => undefined);
   if (mapsPromise) return mapsPromise;
   mapsPromise = new Promise((resolve, reject) => {
