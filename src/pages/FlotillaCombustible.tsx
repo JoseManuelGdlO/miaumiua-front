@@ -13,7 +13,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -47,7 +52,11 @@ import {
 } from "@/components/ui/table";
 import { config } from "@/config/environment";
 import { citiesService, type City } from "@/services/citiesService";
-import { driversService, type FlotillaFila } from "@/services/driversService";
+import {
+  driversService,
+  type FlotillaFila,
+  type HorarioCarga,
+} from "@/services/driversService";
 import type { LecturaEvidencia } from "@/services/callCenterService";
 
 const RANGO = "$798.00–$802.00";
@@ -73,6 +82,7 @@ const TONO_ALERTA: Record<string, string> = {
   FUEL_BELOW_MIN: "bg-red-100 text-red-950",
   ODOMETER_REGRESSION: "bg-orange-100 text-orange-950",
   TICKET_TIME_MISMATCH: "bg-orange-100 text-orange-950",
+  TICKET_FECHA_DISTINTA: "bg-orange-100 text-orange-950",
   AFTER_CUTOFF_TIME: "bg-orange-100 text-orange-950",
   ODOMETER_MISMATCH: "bg-orange-100 text-orange-950",
   FUEL_ABOVE_MAX: "bg-amber-100 text-amber-950",
@@ -87,6 +97,7 @@ const ICONO_ALERTA: Record<string, LucideIcon> = {
   FUEL_BELOW_MIN: ArrowDown,
   FUEL_ABOVE_MAX: ArrowUp,
   TICKET_TIME_MISMATCH: Clock,
+  TICKET_FECHA_DISTINTA: Clock,
   AFTER_CUTOFF_TIME: Clock,
   ODOMETER_MISMATCH: Gauge,
   ODOMETER_REGRESSION: Gauge,
@@ -99,6 +110,7 @@ const ORDEN_ALERTA = [
   "FUEL_BELOW_MIN",
   "FUEL_ABOVE_MAX",
   "TICKET_TIME_MISMATCH",
+  "TICKET_FECHA_DISTINTA",
   "AFTER_CUTOFF_TIME",
   "REUSED_IMAGE",
   "DUPLICATE_RECEIPT",
@@ -113,7 +125,8 @@ const ETIQUETA_FILA: Record<string, string> = {
   FUEL_BELOW_MIN: "Inferior al presupuesto",
   FUEL_ABOVE_MAX: "Superior al presupuesto",
   TICKET_TIME_MISMATCH: "Fuera de tiempo",
-  AFTER_CUTOFF_TIME: "Después de las 6 p.m.",
+  TICKET_FECHA_DISTINTA: "Fecha distinta",
+  AFTER_CUTOFF_TIME: "Fuera del horario",
   REUSED_IMAGE: "Foto repetida",
   DUPLICATE_RECEIPT: "Ticket repetido",
   ODOMETER_MISMATCH: "Odómetros distintos",
@@ -129,7 +142,8 @@ const TITULO_ALERTA: Record<string, string> = {
   FUEL_BELOW_MIN: "Importe menor",
   FUEL_ABOVE_MAX: "Importe mayor",
   TICKET_TIME_MISMATCH: "Hora fuera de rango",
-  AFTER_CUTOFF_TIME: "Después de las 6:00 p.m.",
+  TICKET_FECHA_DISTINTA: "Fecha distinta a la captura",
+  AFTER_CUTOFF_TIME: "Fuera del horario de carga",
   ODOMETER_MISMATCH: "Odómetros distintos",
   ODOMETER_REGRESSION: "Odómetro menor",
   MATH_MISMATCH: "Total no cuadra",
@@ -159,7 +173,8 @@ function resumenFila(carga: LecturaEvidencia | null) {
   const codigos = (carga.alertas || []).map((alerta) => alerta.codigo);
   const primero = ORDEN_ALERTA.find((codigo) => codigos.includes(codigo));
   if (!primero) {
-    if (carga.estado === "rechazada" || carga.estado === "revision") return "Foto ilegible";
+    if (carga.estado === "rechazada" || carga.estado === "revision")
+      return "Foto ilegible";
     return "Correcto";
   }
   const extra = codigos.length - 1;
@@ -173,17 +188,31 @@ function coincideAlerta(carga: LecturaEvidencia | null, filtro: string) {
   if (filtro === "con-alerta") return texto !== "Correcto";
   if (filtro === "correcto") return texto === "Correcto";
   if (filtro === "sin ticket") return !carga;
-  const codigos = new Set((carga?.alertas || []).map((alerta) => alerta.codigo));
+  const codigos = new Set(
+    (carga?.alertas || []).map((alerta) => alerta.codigo),
+  );
   if (filtro === "inferior") return codigos.has("FUEL_BELOW_MIN");
   if (filtro === "superior") return codigos.has("FUEL_ABOVE_MAX");
   if (filtro === "tiempo") {
-    return codigos.has("TICKET_TIME_MISMATCH") || codigos.has("AFTER_CUTOFF_TIME");
+    return (
+      codigos.has("TICKET_TIME_MISMATCH") ||
+      codigos.has("TICKET_FECHA_DISTINTA") ||
+      codigos.has("AFTER_CUTOFF_TIME")
+    );
   }
   if (filtro === "odómetro") {
-    return codigos.has("ODOMETER_MISMATCH") || codigos.has("ODOMETER_REGRESSION") || codigos.has("REPEATED_ODOMETER");
+    return (
+      codigos.has("ODOMETER_MISMATCH") ||
+      codigos.has("ODOMETER_REGRESSION") ||
+      codigos.has("REPEATED_ODOMETER")
+    );
   }
   if (filtro === "ilegible") {
-    return codigos.has("UNREADABLE") || carga?.estado === "rechazada" || carga?.estado === "revision";
+    return (
+      codigos.has("UNREADABLE") ||
+      carga?.estado === "rechazada" ||
+      carga?.estado === "revision"
+    );
   }
   return true;
 }
@@ -236,7 +265,9 @@ function Dato({
       <p className="text-xs text-muted-foreground">{etiqueta}</p>
       <p className="mt-1 text-sm font-semibold tabular-nums">{valor}</p>
       {captura ? (
-        <p className="mt-1 text-xs tabular-nums text-muted-foreground">Captura {hora(captura)}</p>
+        <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+          Captura {hora(captura)}
+        </p>
       ) : null}
     </div>
   );
@@ -253,7 +284,12 @@ export default function FlotillaCombustible() {
   const [ciudadId, setCiudadId] = useState("todas");
   const [alerta, setAlerta] = useState("todas");
   const [abierta, setAbierta] = useState<FlotillaFila | null>(null);
-  const [fotoGrande, setFotoGrande] = useState<null | "inicio" | "cierre">(null);
+  const [fotoGrande, setFotoGrande] = useState<null | "inicio" | "cierre">(
+    null,
+  );
+  const [horario, setHorario] = useState<HorarioCarga | null>(null);
+  const [guardandoHorario, setGuardandoHorario] = useState(false);
+  const [errorHorario, setErrorHorario] = useState("");
 
   const periodos = [
     { etiqueta: "Solo hoy", desde: hoy, hasta: hoy },
@@ -261,6 +297,36 @@ export default function FlotillaCombustible() {
     { etiqueta: "Últimos 7 días", desde: fechaMexico(-6), hasta: hoy },
     { etiqueta: "Mes actual", desde: primerDiaMesMexico(), hasta: hoy },
   ];
+
+  useEffect(() => {
+    let vivo = true;
+    driversService
+      .getHorarioCarga()
+      .then((respuesta) => {
+        if (vivo) setHorario(respuesta.data);
+      })
+      .catch(() => {
+        if (vivo) setErrorHorario("No se pudo leer el horario de carga");
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  const guardarHorario = () => {
+    if (!horario) return;
+    setGuardandoHorario(true);
+    setErrorHorario("");
+    driversService
+      .guardarHorarioCarga(horario.hora_inicio, horario.hora_fin)
+      .then((respuesta) => setHorario(respuesta.data))
+      .catch((err: unknown) => {
+        setErrorHorario(
+          err instanceof Error ? err.message : "No se pudo guardar el horario",
+        );
+      })
+      .finally(() => setGuardandoHorario(false));
+  };
 
   useEffect(() => {
     let vivo = true;
@@ -320,7 +386,12 @@ export default function FlotillaCombustible() {
   const cargaAbierta = abierta?.combustible;
   const fotoInicio = fotoSrc(abierta?.odometro?.url);
   const fotoCierre = fotoSrc(cargaAbierta?.url);
-  const fotoModal = fotoGrande === "inicio" ? fotoInicio : fotoGrande === "cierre" ? fotoCierre : null;
+  const fotoModal =
+    fotoGrande === "inicio"
+      ? fotoInicio
+      : fotoGrande === "cierre"
+        ? fotoCierre
+        : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6">
@@ -336,6 +407,73 @@ export default function FlotillaCombustible() {
           </p>
         </div>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Horario de carga</CardTitle>
+          <CardDescription>
+            Fuera de este rango la carga se guarda y queda marcada. Zona
+            horaria: CDMX
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-sm">
+            Desde
+            <Input
+              type="time"
+              value={horario?.hora_inicio || "15:00"}
+              onChange={(evento) =>
+                setHorario((actual) =>
+                  actual
+                    ? { ...actual, hora_inicio: evento.target.value }
+                    : actual,
+                )
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm">
+            Hasta
+            <Input
+              type="time"
+              value={horario?.hora_fin || "20:00"}
+              onChange={(evento) =>
+                setHorario((actual) =>
+                  actual
+                    ? { ...actual, hora_fin: evento.target.value }
+                    : actual,
+                )
+              }
+            />
+          </label>
+          <Button
+            onClick={guardarHorario}
+            disabled={!horario || guardandoHorario}
+          >
+            {guardandoHorario ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : null}
+            Guardar horario
+          </Button>
+          {errorHorario ? (
+            <p className="w-full text-sm text-red-700">{errorHorario}</p>
+          ) : null}
+          {horario?.actualizado_por ? (
+            <p className="w-full text-sm text-muted-foreground">
+              Último cambio
+              {horario.updated_at
+                ? `: ${new Date(horario.updated_at).toLocaleString("es-MX", {
+                    timeZone: "America/Mexico_City",
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}`
+                : ""}
+              {horario.actualizado_por_nombre
+                ? ` por ${horario.actualizado_por_nombre}`
+                : ""}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -563,10 +701,15 @@ export default function FlotillaCombustible() {
                           className={`flex items-center gap-3 rounded-xl px-4 py-3 ${TONO_ALERTA[item.codigo] || "bg-amber-100 text-amber-950"}`}
                         >
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold">{TITULO_ALERTA[item.codigo] || "Revisar carga"}</p>
+                            <p className="text-sm font-semibold">
+                              {TITULO_ALERTA[item.codigo] || "Revisar carga"}
+                            </p>
                             <p className="mt-1 text-sm">{item.mensaje}</p>
                           </div>
-                          <Icono className="ml-auto h-5 w-5 shrink-0" aria-hidden />
+                          <Icono
+                            className="ml-auto h-5 w-5 shrink-0"
+                            aria-hidden
+                          />
                         </div>
                       );
                     })}
@@ -584,7 +727,10 @@ export default function FlotillaCombustible() {
                         ? `${abierta.odometro.kilometraje.toLocaleString("es-MX")} km`
                         : "—"
                     }
-                    captura={abierta.odometro?.fechaCaptura || abierta.odometro?.fechaRecepcion}
+                    captura={
+                      abierta.odometro?.fechaCaptura ||
+                      abierta.odometro?.fechaRecepcion
+                    }
                   />
                   <Dato
                     etiqueta="Última hora de captura"
@@ -601,11 +747,14 @@ export default function FlotillaCombustible() {
                   <Dato
                     etiqueta="Kilometraje en checkout"
                     valor={
-                      (cargaAbierta?.odometro_tablero ?? cargaAbierta?.kilometraje) != null
+                      (cargaAbierta?.odometro_tablero ??
+                        cargaAbierta?.kilometraje) != null
                         ? `${(cargaAbierta?.odometro_tablero ?? cargaAbierta?.kilometraje)!.toLocaleString("es-MX")} km`
                         : "—"
                     }
-                    captura={cargaAbierta?.fechaCaptura || cargaAbierta?.fechaRecepcion}
+                    captura={
+                      cargaAbierta?.fechaCaptura || cargaAbierta?.fechaRecepcion
+                    }
                   />
                   <Dato
                     etiqueta="Litros"
@@ -632,12 +781,31 @@ export default function FlotillaCombustible() {
         </SheetContent>
       </Sheet>
 
-      <Dialog open={fotoModal != null} onOpenChange={(abierto) => { if (!abierto) setFotoGrande(null); }}>
+      <Dialog
+        open={fotoModal != null}
+        onOpenChange={(abierto) => {
+          if (!abierto) setFotoGrande(null);
+        }}
+      >
         <DialogContent className="max-w-4xl">
           <DialogHeader>
-            <DialogTitle>{fotoGrande === "inicio" ? "Inicio de la jornada" : "Cierre de la jornada"}</DialogTitle>
+            <DialogTitle>
+              {fotoGrande === "inicio"
+                ? "Inicio de la jornada"
+                : "Cierre de la jornada"}
+            </DialogTitle>
           </DialogHeader>
-          {fotoModal ? <img src={fotoModal} alt={fotoGrande === "inicio" ? "Odómetro al inicio" : "Ticket y odómetro al cierre"} className="max-h-[75vh] w-full object-contain" /> : null}
+          {fotoModal ? (
+            <img
+              src={fotoModal}
+              alt={
+                fotoGrande === "inicio"
+                  ? "Odómetro al inicio"
+                  : "Ticket y odómetro al cierre"
+              }
+              className="max-h-[75vh] w-full object-contain"
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>
