@@ -194,7 +194,7 @@ export function MapaRutaPlaneada({
         map,
         position: row.punto,
         icon: pin(maps, ROSA, String(row.orden)),
-        title: row.parada.numero || `Parada ${row.orden}`,
+        title: `Entrega ${row.orden}`,
         zIndex: row.orden,
       }));
       if (bodega) {
@@ -280,8 +280,11 @@ export function MapaRutaPlaneada({
 
   return (
     <div className="overflow-hidden rounded-lg border bg-card">
-      <p className="px-3 py-2 text-base text-foreground">
+      <p className="px-3 pt-2 pb-0 text-base text-foreground">
         Tiempo de ruta estimado{minutos ? ` ${minutos}` : ""}
+      </p>
+      <p className="px-3 pb-2 text-xs text-muted-foreground">
+        Leyenda: el número de cada pin es el orden de entrega. El pin verde B es la bodega. Es solo una referencia del recorrido.
       </p>
       {sinMapa ? (
         <div className="mx-3 mb-3 flex h-64 items-end rounded-md bg-muted p-3">
@@ -296,9 +299,6 @@ export function MapaRutaPlaneada({
       ) : (
         <div ref={node} className="h-64 w-full bg-muted" />
       )}
-      <p className="px-3 py-2 text-xs text-muted-foreground">
-        Esta solo es una referencia de las ubicaciones y el orden que seguirían los puntos de pedidos en la ruta.
-      </p>
     </div>
   );
 }
