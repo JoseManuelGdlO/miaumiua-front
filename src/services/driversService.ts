@@ -12,6 +12,15 @@ export type FlotillaFila = {
   combustible: LecturaEvidencia | null;
 };
 
+export type HorarioCarga = {
+  hora_inicio: string;
+  hora_fin: string;
+  zona_horaria: string;
+  actualizado_por: number | null;
+  actualizado_por_nombre: string | null;
+  updated_at: string | null;
+};
+
 export type DriverEstado =
   | 'activo'
   | 'inactivo'
@@ -420,6 +429,25 @@ class DriversService {
     const params = new URLSearchParams({ desde, hasta });
     return authService.authenticatedRequest<{ success: boolean; data: FlotillaFila[] }>(
       `/flotilla?${params}`,
+    );
+  }
+
+  async getHorarioCarga(): Promise<{ success: boolean; data: HorarioCarga }> {
+    return authService.authenticatedRequest<{ success: boolean; data: HorarioCarga }>(
+      "/flotilla/horario-carga",
+    );
+  }
+
+  async guardarHorarioCarga(
+    hora_inicio: string,
+    hora_fin: string,
+  ): Promise<{ success: boolean; data: HorarioCarga }> {
+    return authService.authenticatedRequest<{ success: boolean; data: HorarioCarga }>(
+      "/flotilla/horario-carga",
+      {
+        method: "PUT",
+        body: JSON.stringify({ hora_inicio, hora_fin }),
+      },
     );
   }
 
