@@ -24,6 +24,19 @@ function textoMinutosRuta(minutos?: number | null) {
   return `${m} min`;
 }
 
+function kmEntre(a: Punto, b: Punto) {
+  const kmLat = (b.lat - a.lat) * 111;
+  const kmLng = (b.lng - a.lng) * 111 * Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180);
+  return Math.hypot(kmLat, kmLng);
+}
+
+// shortcut: 30 km/h en línea más 5 min por parada; subir cuando el trazo guarde los km de calle
+function minutosPorDistancia(puntos: Punto[]) {
+  let km = 0;
+  for (let i = 1; i < puntos.length; i += 1) km += kmEntre(puntos[i - 1], puntos[i]);
+  return Math.round((km / 30) * 60);
+}
+
 function puntoDe(parada: Parada): Punto | null {
   const lat = Number(parada.lat);
   const lng = Number(parada.lng);
@@ -85,7 +98,6 @@ export function MapaRutaPlaneada({
   const [buscando, setBuscando] = useState(false);
   const [stops, setStops] = useState<Stop[]>([]);
   const [bodega, setBodega] = useState<Punto | null>(null);
-  const [minutosCalles, setMinutosCalles] = useState(0);
   const clave = paradas.map((parada) => `${parada.orden_entrega}:${parada.lat},${parada.lng}:${parada.direccion || ""}`).join("|");
   const vista = `${bodega ? `${bodega.lat},${bodega.lng}|` : ""}${stops.map((row) => `${row.orden}:${row.punto.lat},${row.punto.lng}`).join("|")}`;
 
@@ -218,23 +230,19 @@ export function MapaRutaPlaneada({
         : stops.map((row) => row.punto);
       if (puntos.length < 2) {
         lineRef.current?.setMap(null);
-        setMinutosCalles(0);
         return;
       }
       let path = decodePolyline(polylineEncoded || "");
-      let minutos = 0;
       if (path.length < 2) {
         try {
           const trazo = await pedirTrazoCalles(maps, puntos);
           path = trazo.path;
-          minutos = trazo.minutos;
         } catch {
           path = [];
         }
       }
       if (!vivo) return;
       if (path.length < 2) path = puntos;
-      setMinutosCalles(minutos);
       if (!lineRef.current) {
         lineRef.current = new maps.Polyline({
           map,
@@ -276,7 +284,12 @@ export function MapaRutaPlaneada({
     );
   }
   const sinMapa = apagada || !key || failed;
-  const minutos = textoMinutosRuta(tiempoEstimado) || textoMinutosRuta(minutosCalles);
+  const puntosTiempo = bodega
+    ? [bodega, ...stops.map((row) => row.punto), bodega]
+    : stops.map((row) => row.punto);
+  const kmGuardados = Number(distanciaEstimada) > 0 ? Math.round((Number(distanciaEstimada) / 30) * 60) : 0;
+  const viaje = minutosPorDistancia(puntosTiempo) || kmGuardados;
+  const minutos = textoMinutosRuta(viaje + stops.length * 5);
 
   return (
     <div className="overflow-hidden rounded-lg border bg-card">
