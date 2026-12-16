@@ -28,7 +28,7 @@ import { FlujoPasos } from "@/components/FlujoPasos";
 import { AgregarPedidosRuta } from "@/components/AgregarPedidosRuta";
 import { DropZone } from "@/components/DropZone";
 import { DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, closestCenter } from '@dnd-kit/core';
-import { MapPin, Truck, Plus, Users, MoreHorizontal, Calendar, Navigation, Sparkles, Loader2, ChevronDown, ChevronUp, Download, Trash2, X } from "lucide-react";
+import { MapPin, Truck, Plus, Users, MoreHorizontal, Calendar, Navigation, Sparkles, Loader2, ChevronDown, ChevronUp, Download, Trash2, X, User } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { descargarHoja, hojaDesdeRuta } from "@/lib/hojaRuta";
@@ -129,6 +129,10 @@ function textoEstadoEntrega(estado?: string) {
   if (estado === "en_camino") return "En camino";
   if (estado === "fallido") return "Fallido";
   return "Pendiente";
+}
+
+function pesos(value?: number | string | null) {
+  return `$${Number(value || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function puntoCliente(cliente?: { lat?: number | null; lng?: number | null } | null) {
@@ -1251,6 +1255,14 @@ const RouteManagement = () => {
                                     .map((routeOrder, index) => {
                               const ordenRuta = [...(route.pedidos || [])].sort((a, b) => (a.orden_entrega || 0) - (b.orden_entrega || 0));
                               const posicion = ordenRuta.findIndex((item) => item.id === routeOrder.id);
+                              const pedido = routeOrder.pedido;
+                              const nLineas = (pedido?.productos?.length || 0) + (pedido?.paquetes?.length || 0);
+                              const resumen = [
+                                ...(pedido?.productos || []).map((linea: { producto?: { nombre?: string }; cantidad?: number }) => `${linea.producto?.nombre || "Producto"} x${linea.cantidad}`),
+                                ...(pedido?.paquetes || []).map((linea: { paquete?: { nombre?: string }; cantidad?: number }) => `${linea.paquete?.nombre || "Paquete"} x${linea.cantidad}`),
+                              ].join(" · ");
+                              const telefono = pedido?.telefono_referencia || pedido?.cliente?.telefono || "";
+                              const abierto = expandedOrderDetails.has(routeOrder.id);
                               return (
                               <div
                                 key={routeOrder.id}
@@ -1258,66 +1270,49 @@ const RouteManagement = () => {
                                   if (el) paradaRefs.current.set(routeOrder.id, el);
                                   else paradaRefs.current.delete(routeOrder.id);
                                 }}
-                                className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg border"
+                                className="flex items-center gap-2"
                               >
-                                <div className="flex flex-shrink-0 flex-col items-center gap-1">
-                                  <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Subir" disabled={posicion <= 0} onClick={() => void moverParada(routeOrder.fkid_pedido, route.id, "subir")}>
+                                <div className="flex w-8 shrink-0 flex-col items-center gap-1">
+                                  <Button type="button" variant="outline" size="icon" className="h-8 w-8 rounded-lg border-primary/30 bg-primary/10 text-primary hover:bg-primary/20" aria-label="Subir" disabled={posicion <= 0} onClick={() => void moverParada(routeOrder.fkid_pedido, route.id, "subir")}>
                                     <ChevronUp className="h-4 w-4" />
                                   </Button>
                                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
                                   {routeOrder.orden_entrega || index + 1}
                                   </div>
-                                  <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Bajar" disabled={posicion < 0 || posicion >= ordenRuta.length - 1} onClick={() => void moverParada(routeOrder.fkid_pedido, route.id, "bajar")}>
+                                  <Button type="button" variant="outline" size="icon" className="h-8 w-8 rounded-lg border-primary/30 bg-primary/10 text-primary hover:bg-primary/20" aria-label="Bajar" disabled={posicion < 0 || posicion >= ordenRuta.length - 1} onClick={() => void moverParada(routeOrder.fkid_pedido, route.id, "bajar")}>
                                     <ChevronDown className="h-4 w-4" />
                                   </Button>
                                 </div>
-                                <div className="flex-1 min-w-0 space-y-2">
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div className="flex-1 min-w-0">
-                                      {routeOrder.pedido ? (
+                                <div className="min-w-0 flex-1 rounded-xl border bg-card p-4 shadow-sm">
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0 flex-1">
+                                      {pedido ? (
                                         <>
                                           <div className="flex flex-wrap items-center gap-2">
-                                            <span className="font-medium text-sm">Pedido: {routeOrder.pedido.numero_pedido}</span>
-                                            <Badge className={claseEstadoEntrega(routeOrder.estado_entrega)}>{textoEstadoEntrega(routeOrder.estado_entrega)}</Badge>
+                                            <span className="text-sm font-semibold">{pedido.numero_pedido}</span>
+                                            <Badge className={`rounded-full px-2 py-0 text-[11px] font-medium ${claseEstadoEntrega(routeOrder.estado_entrega)}`}>{textoEstadoEntrega(routeOrder.estado_entrega)}</Badge>
                                           </div>
-                                          <div className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
-                                            <MapPin className="h-3 w-3 flex-shrink-0" />
-                                            <span className="truncate">{routeOrder.pedido.direccion_entrega}</span>
+                                          <div className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+                                            <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                            <span className="truncate">{pedido.direccion_entrega}</span>
                                           </div>
-                                          {routeOrder.pedido.cliente && (
-                                            <div className="text-xs text-muted-foreground mt-1">
-                                              Cliente: {routeOrder.pedido.cliente.nombre_completo}
-                                              {routeOrder.pedido.cliente.telefono && (
-                                                <span className="ml-2">• {routeOrder.pedido.cliente.telefono}</span>
-                                              )}
-                                            </div>
+                                          {pedido.cliente && (
+                                            <div className="mt-1 text-sm text-muted-foreground">Cliente: {pedido.cliente.nombre_completo}</div>
                                           )}
-                                          {/* Indicador de productos y paquetes */}
-                                          {(routeOrder.pedido.productos?.length > 0 || routeOrder.pedido.paquetes?.length > 0) && (
-                                            <div className="text-xs text-foreground mt-1">
-                                              {[
-                                                ...(routeOrder.pedido.productos || []).map((linea: { producto?: { nombre?: string }; cantidad?: number }) => `${linea.producto?.nombre || "Producto"} x${linea.cantidad}`),
-                                                ...(routeOrder.pedido.paquetes || []).map((linea: { paquete?: { nombre?: string }; cantidad?: number }) => `${linea.paquete?.nombre || "Paquete"} x${linea.cantidad}`),
-                                              ].join(" · ")}
-                                            </div>
-                                          )}
+                                          {resumen && <div className="mt-1 text-sm font-semibold">{resumen}</div>}
                                         </>
                                       ) : (
-                                        <div className="text-sm text-muted-foreground">
-                                          Pedido ID: {routeOrder.fkid_pedido}
-                                        </div>
+                                        <div className="text-sm text-muted-foreground">Pedido {routeOrder.fkid_pedido}</div>
                                       )}
                                     </div>
-                                    <div className="flex items-start gap-2">
+                                    <div className="flex items-start gap-1">
                                       <div className="text-right">
-                                        <div className="text-sm font-semibold">${Number(routeOrder.pedido?.total || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                                        <div className="text-xs text-muted-foreground">
-                                          {((routeOrder.pedido?.productos?.length || 0) + (routeOrder.pedido?.paquetes?.length || 0)) || 0} producto{((routeOrder.pedido?.productos?.length || 0) + (routeOrder.pedido?.paquetes?.length || 0)) === 1 ? "" : "s"}
-                                        </div>
+                                        <div className="text-base font-semibold">{pesos(pedido?.total)}</div>
+                                        <div className="text-xs text-muted-foreground">{nLineas} producto{nLineas === 1 ? "" : "s"}</div>
                                       </div>
                                       <Tooltip>
                                         <TooltipTrigger asChild>
-                                          <Button type="button" variant="outline" size="icon" className="h-8 w-8 text-destructive" aria-label="Quitar de la ruta" onClick={() => void removeOrderFromRoute(routeOrder.fkid_pedido, String(route.id), true)}>
+                                          <Button type="button" variant="outline" size="icon" className="h-9 w-9 text-destructive" aria-label="Quitar de la ruta" onClick={() => void removeOrderFromRoute(routeOrder.fkid_pedido, String(route.id), true)}>
                                             <X className="h-4 w-4" />
                                           </Button>
                                         </TooltipTrigger>
@@ -1326,159 +1321,145 @@ const RouteManagement = () => {
                                     </div>
                                   </div>
 
-                                  {/* Detalle del Pedido - Productos y Paquetes */}
-                                  {routeOrder.pedido && (
+                                  {pedido && (
                                     <Collapsible
-                                      open={expandedOrderDetails.has(routeOrder.id)}
+                                      open={abierto}
                                       onOpenChange={() => {
                                         setExpandedOrderDetails(prev => {
                                           const newSet = new Set(prev);
-                                          if (newSet.has(routeOrder.id)) {
-                                            newSet.delete(routeOrder.id);
-                                          } else {
-                                            newSet.add(routeOrder.id);
-                                          }
+                                          if (newSet.has(routeOrder.id)) newSet.delete(routeOrder.id);
+                                          else newSet.add(routeOrder.id);
                                           return newSet;
                                         });
                                       }}
                                     >
-                                      <div className="flex flex-wrap items-center justify-end gap-1">
+                                      <div className="mt-3 w-full border-t pt-3">
+                                        <div className="flex w-full justify-end">
                                         <CollapsibleTrigger asChild>
-                                          <Button variant="ghost" size="sm" className="h-auto px-2 text-xs text-primary">
-                                            Ver detalle del pedido
-                                            <ChevronDown className={`h-3 w-3 transition-transform ${expandedOrderDetails.has(routeOrder.id) ? "rotate-180" : ""}`} />
+                                          <Button variant="outline" size="sm" className="h-8 rounded-full border-primary px-3 text-xs text-primary hover:bg-primary/5">
+                                            <User className="h-3.5 w-3.5" />
+                                            Logística y cliente
+                                            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${abierto ? "rotate-180" : ""}`} />
                                           </Button>
                                         </CollapsibleTrigger>
-                                      </div>
-                                      <CollapsibleContent className="mt-2 space-y-2 rounded-xl bg-pink-50 p-3">
-                                        {/* Productos */}
-                                        {routeOrder.pedido.productos && routeOrder.pedido.productos.length > 0 ? (
-                                          <div className="bg-background/50 rounded-md p-2 border">
-                                            <div className="text-xs font-medium mb-2 text-muted-foreground uppercase">Productos ({routeOrder.pedido.productos.length}):</div>
-                                            <div className="space-y-2">
-                                              {routeOrder.pedido.productos.map((producto: any) => (
-                                                <div key={producto.id} className="text-xs p-2 bg-muted/30 rounded border-l-2 border-l-primary">
-                                                  <div className="flex items-start justify-between gap-2">
-                                                    <div className="flex-1 min-w-0">
-                                                      <div className="font-medium">{producto.producto?.nombre || 'Producto'}</div>
-                                                      {producto.producto?.descripcion && (
-                                                        <div className="text-muted-foreground mt-0.5 text-[10px]">{producto.producto.descripcion}</div>
-                                                      )}
-                                                    </div>
-                                                    <div className="flex flex-col items-end gap-1 text-muted-foreground">
-                                                      <div className="flex items-center gap-1">
-                                                        <span className="font-medium">Cant:</span>
-                                                        <span>{producto.cantidad}</span>
-                                                      </div>
-                                                      <div className="flex items-center gap-1">
-                                                        <span className="font-medium">Precio:</span>
-                                                        <span>${producto.precio_unidad?.toLocaleString('es-CO') || '0'}</span>
-                                                      </div>
-                                                      {producto.descuento_producto > 0 && (
-                                                        <div className="text-green-600 font-medium">
-                                                          Descuento: -{producto.descuento_producto}%
-                                                        </div>
-                                                      )}
-                                                      {producto.notas_producto && (
-                                                        <div className="text-[10px] italic text-muted-foreground mt-1">
-                                                          {producto.notas_producto}
-                                                        </div>
-                                                      )}
-                                                    </div>
-                                                  </div>
-                                                </div>
-                                              ))}
-                                            </div>
-                                          </div>
-                                        ) : (
-                                          <div className="text-xs text-muted-foreground italic">No hay productos en este pedido</div>
-                                        )}
-
-                                        {/* Paquetes */}
-                                        {routeOrder.pedido.paquetes && routeOrder.pedido.paquetes.length > 0 ? (
-                                          <div className="bg-background/50 rounded-md p-2 border">
-                                            <div className="text-xs font-medium mb-2 text-muted-foreground uppercase">Paquetes ({routeOrder.pedido.paquetes.length}):</div>
-                                            <div className="space-y-2">
-                                              {routeOrder.pedido.paquetes.map((paquete: any) => (
-                                                <div key={paquete.id} className="text-xs p-2 bg-muted/30 rounded border-l-2 border-l-blue-500">
-                                                  <div className="flex items-start justify-between gap-2">
-                                                    <div className="flex-1 min-w-0">
-                                                      <div className="font-medium">{paquete.paquete?.nombre || 'Paquete'}</div>
-                                                      {paquete.paquete?.descripcion && (
-                                                        <div className="text-muted-foreground mt-0.5 text-[10px]">{paquete.paquete.descripcion}</div>
-                                                      )}
-                                                    </div>
-                                                    <div className="flex flex-col items-end gap-1 text-muted-foreground">
-                                                      <div className="flex items-center gap-1">
-                                                        <span className="font-medium">Cant:</span>
-                                                        <span>{paquete.cantidad}</span>
-                                                      </div>
-                                                      <div className="flex items-center gap-1">
-                                                        <span className="font-medium">Precio:</span>
-                                                        <span>${paquete.precio_unidad?.toLocaleString('es-CO') || paquete.paquete?.precio_final?.toLocaleString('es-CO') || '0'}</span>
-                                                      </div>
-                                                      {paquete.descuento_paquete > 0 && (
-                                                        <div className="text-green-600 font-medium">
-                                                          Descuento: -{paquete.descuento_paquete}%
-                                                        </div>
-                                                      )}
-                                                      {paquete.notas_paquete && (
-                                                        <div className="text-[10px] italic text-muted-foreground mt-1">
-                                                          {paquete.notas_paquete}
-                                                        </div>
-                                                      )}
-                                                    </div>
-                                                  </div>
-                                                </div>
-                                              ))}
-                                            </div>
-                                          </div>
-                                        ) : (
-                                          <div className="text-xs text-muted-foreground italic">No hay paquetes en este pedido</div>
-                                        )}
-
-                                        {/* Mensaje si no hay ni productos ni paquetes */}
-                                        {(!routeOrder.pedido.productos || routeOrder.pedido.productos.length === 0) &&
-                                         (!routeOrder.pedido.paquetes || routeOrder.pedido.paquetes.length === 0) && (
-                                          <div className="text-xs text-center text-muted-foreground py-2 italic">
-                                            Este pedido no tiene productos ni paquetes asignados
-                                          </div>
-                                        )}
-
-                                        {/* Información adicional del pedido */}
-                                        <div className="text-xs text-muted-foreground space-y-1 pt-2 border-t">
-                                          {routeOrder.pedido.metodo_pago && (
-                                            <div>Método de pago: <span className="font-medium capitalize">{routeOrder.pedido.metodo_pago}</span></div>
-                                          )}
-                                          {routeOrder.pedido.telefono_referencia && (
-                                            <div>Teléfono referencia: {routeOrder.pedido.telefono_referencia}</div>
-                                          )}
-                                          {routeOrder.pedido.email_referencia && (
-                                            <div>Email referencia: {routeOrder.pedido.email_referencia}</div>
-                                          )}
-                                          {routeOrder.pedido.notas && (
-                                            <div className="italic">Notas del pedido: {routeOrder.pedido.notas}</div>
-                                          )}
                                         </div>
+                                      </div>
+                                      <CollapsibleContent className="mt-3 space-y-4 rounded-xl bg-primary/5 p-4">
+                                        {pedido.productos && pedido.productos.length > 0 && (
+                                          <div className="rounded-lg border bg-background p-3">
+                                            <div className="mb-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Productos ({pedido.productos.length})</div>
+                                            <div className="space-y-3">
+                                              {pedido.productos.map((producto: any) => (
+                                                <div key={producto.id} className="flex items-start justify-between gap-3 border-l-2 border-primary pl-3">
+                                                  <div className="min-w-0 flex-1">
+                                                    <div className="text-sm font-semibold">{producto.producto?.nombre || "Producto"}</div>
+                                                    {producto.producto?.descripcion && (
+                                                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{producto.producto.descripcion}</p>
+                                                    )}
+                                                    {producto.notas_producto && (
+                                                      <p className="mt-1 text-xs italic text-muted-foreground">{producto.notas_producto}</p>
+                                                    )}
+                                                  </div>
+                                                  <div className="shrink-0 text-right text-xs text-muted-foreground">
+                                                    <div>Cant: <span className="text-foreground">{producto.cantidad}</span></div>
+                                                    <div className="mt-1">Precio: <span className="font-semibold text-foreground">{pesos(producto.precio_unidad)}</span></div>
+                                                    {producto.descuento_producto > 0 && (
+                                                      <div className="mt-1 font-medium text-emerald-700">-{producto.descuento_producto}%</div>
+                                                    )}
+                                                  </div>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        )}
+
+                                        {pedido.paquetes && pedido.paquetes.length > 0 && (
+                                          <div className="rounded-lg border bg-background p-3">
+                                            <div className="mb-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Paquetes ({pedido.paquetes.length})</div>
+                                            <div className="space-y-3">
+                                              {pedido.paquetes.map((paquete: any) => (
+                                                <div key={paquete.id} className="flex items-start justify-between gap-3 border-l-2 border-primary pl-3">
+                                                  <div className="min-w-0 flex-1">
+                                                    <div className="text-sm font-semibold">{paquete.paquete?.nombre || "Paquete"}</div>
+                                                    {paquete.paquete?.descripcion && (
+                                                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{paquete.paquete.descripcion}</p>
+                                                    )}
+                                                    {paquete.notas_paquete && (
+                                                      <p className="mt-1 text-xs italic text-muted-foreground">{paquete.notas_paquete}</p>
+                                                    )}
+                                                  </div>
+                                                  <div className="shrink-0 text-right text-xs text-muted-foreground">
+                                                    <div>Cant: <span className="text-foreground">{paquete.cantidad}</span></div>
+                                                    <div className="mt-1">Precio: <span className="font-semibold text-foreground">{pesos(paquete.precio_unidad || paquete.paquete?.precio_final)}</span></div>
+                                                    {paquete.descuento_paquete > 0 && (
+                                                      <div className="mt-1 font-medium text-emerald-700">-{paquete.descuento_paquete}%</div>
+                                                    )}
+                                                  </div>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        )}
+
+                                        {nLineas === 0 && (
+                                          <p className="text-center text-xs text-muted-foreground">Este pedido no tiene productos ni paquetes.</p>
+                                        )}
+
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                          <div>
+                                            <div className="text-xs text-muted-foreground">Dirección completa</div>
+                                            <p className="mt-1 text-sm font-medium">{pedido.direccion_entrega}</p>
+                                            {pedido.notas && <p className="mt-2 text-xs text-muted-foreground">Notas del pedido: {pedido.notas}</p>}
+                                          </div>
+                                          <div className="space-y-3">
+                                            {pedido.metodo_pago && (
+                                              <div>
+                                                <div className="text-xs text-muted-foreground">Método de pago</div>
+                                                <p className="mt-1 text-sm font-semibold capitalize">{pedido.metodo_pago.replace(/_/g, " ")}</p>
+                                              </div>
+                                            )}
+                                            {telefono && (
+                                              <div>
+                                                <div className="text-xs text-muted-foreground">Teléfono de referencia</div>
+                                                <div className="mt-1 flex flex-wrap items-center gap-2">
+                                                  <span className="text-sm font-medium">{telefono}</span>
+                                                  <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => { void navigator.clipboard.writeText(telefono); toast({ title: "Teléfono copiado" }); }}>
+                                                    Copiar
+                                                  </Button>
+                                                  <Button variant="outline" size="sm" className="h-7 px-2 text-xs" asChild>
+                                                    <a href={`tel:${telefono}`}>Llamar</a>
+                                                  </Button>
+                                                </div>
+                                              </div>
+                                            )}
+                                            {pedido.email_referencia && (
+                                              <div>
+                                                <div className="text-xs text-muted-foreground">Correo</div>
+                                                <p className="mt-1 text-sm">{pedido.email_referencia}</p>
+                                              </div>
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        {(routeOrder.notas_entrega || routeOrder.link_ubicacion) && (
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            {routeOrder.notas_entrega ? (
+                                              <div className="rounded-md border bg-background px-3 py-1.5 text-xs italic text-muted-foreground">
+                                                Notas de entrega: <span className="not-italic text-foreground">{routeOrder.notas_entrega}</span>
+                                              </div>
+                                            ) : <span />}
+                                            {routeOrder.link_ubicacion && (
+                                              <Button size="sm" className="h-8 rounded-md" asChild>
+                                                <a href={routeOrder.link_ubicacion} target="_blank" rel="noopener noreferrer">
+                                                  <Navigation className="h-3.5 w-3.5" />
+                                                  Ver en mapa
+                                                </a>
+                                              </Button>
+                                            )}
+                                          </div>
+                                        )}
                                       </CollapsibleContent>
                                     </Collapsible>
-                                  )}
-
-                                  {routeOrder.notas_entrega && (
-                                    <div className="text-xs text-muted-foreground mt-1 italic">
-                                      Notas de entrega: {routeOrder.notas_entrega}
-                                    </div>
-                                  )}
-                                  {routeOrder.link_ubicacion && (
-                                    <a
-                                      href={routeOrder.link_ubicacion}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="text-xs text-primary hover:underline flex items-center gap-1 mt-1"
-                                    >
-                                      <Navigation className="h-3 w-3" />
-                                      Ver en mapa
-                                    </a>
                                   )}
                                 </div>
                               </div>
