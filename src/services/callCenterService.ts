@@ -3,7 +3,7 @@ import { falloHttp } from '@/lib/api-error';
 import { authService } from '@/services/authService';
 import { pedidosPath, repartidoresPath } from '@/lib/call-center-rules.mjs';
 
-export type RepartidorRef = { id: number; nombre_completo: string; telefono?: string | null; es_prueba?: boolean; lat?: number | null; lng?: number | null } | null;
+export type RepartidorRef = { id: number; nombre_completo: string; telefono?: string | null; es_prueba?: boolean; puede_omitir?: boolean; lat?: number | null; lng?: number | null } | null;
 
 export type CargaLinea = {
   id?: number | null;
@@ -93,6 +93,8 @@ export type PedidoDia = {
   estado_entrega: string;
   modificado?: boolean;
   cliente: string | null;
+  cliente_id?: number | null;
+  conversacion_id?: number | null;
   telefono: string | null;
   direccion: string | null;
   notas?: string | null;
@@ -295,6 +297,10 @@ export const callCenterService = {
   }),
   liberarCierre: (id: number) => request<{ cerrada: boolean; cerrado_por_nombre: string | null }>(`/call-center/solicitudes/${id}/liberar-cierre`, {
     method: 'POST',
+  }),
+  permitirOmitir: (repartidorId: number, puede_omitir: boolean) => request<{ id: number; puede_omitir: boolean }>(`/call-center/repartidores/${repartidorId}/puede-omitir`, {
+    method: 'PATCH',
+    body: JSON.stringify({ puede_omitir }),
   }),
   responder: (repartidorId: number, texto: string) => request<{ enviado: boolean }>(`/call-center/repartidores/${repartidorId}/mensaje`, {
     method: 'POST',
