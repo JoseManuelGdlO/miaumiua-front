@@ -34,7 +34,6 @@ import { config } from "@/config/environment";
 import { FlujoPasos } from "@/components/FlujoPasos";
 import { vistaDeError } from "@/lib/api-error";
 import { authService } from "@/services/authService";
-import { conversationsService } from "@/services/conversationsService";
 import { MAX_PARADAS_DIA, textoCupo } from "@/lib/agenda";
 import { textoVentana } from "@/services/ordersService";
 import { descargarHoja, hojaDesdeParadas } from "@/lib/hojaRuta";
@@ -424,16 +423,6 @@ function AvisoFalla({ paradas, motivo, repartidorId, onChanged, onError }: { par
   );
 }
 
-function abrirChat(telefono: string | null | undefined, onError: (error: unknown) => void, navigate: ReturnType<typeof useNavigate>) {
-  const digits = String(telefono || "").replace(/\D/g, "");
-  if (digits.length < 5) return;
-  void conversationsService.getConversations({ search: digits, limit: 5 }).then((res) => {
-    const rows = res?.data?.conversaciones || [];
-    if (rows.length === 1) navigate(`/dashboard/conversations/${rows[0].id}`);
-    else navigate(`/dashboard/conversations?search=${encodeURIComponent(digits)}`);
-  }).catch(onError);
-}
-
 function MonitorRepartidores({
   pedidos,
   solicitudes,
@@ -592,6 +581,17 @@ function MonitorRepartidores({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant={row.paradas.some((pedido) => pedido.repartidor?.puede_omitir) ? "default" : "outline"}
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    const activo = row.paradas.some((pedido) => pedido.repartidor?.puede_omitir);
+                    void callCenterService.permitirOmitir(id, !activo).then(() => onChanged()).catch(onError);
+                  }}
+                >
+                  {row.paradas.some((pedido) => pedido.repartidor?.puede_omitir) ? "Omitir paradas activo" : "Permitir omitir paradas"}
+                </Button>
                 {row.paradas.length > 0 ? (
                   <>
                     <Button variant="outline" size="sm" onClick={() => exportarHoja(row.paradas, nombre, "salida")}><Download className="h-4 w-4" /> Hoja de salida</Button>
@@ -715,7 +715,7 @@ function MonitorRepartidores({
                               ? "Siguiente"
                               : "En la ruta";
                         const verCodigo = puede && pedido.codigo_oculto && codigoPedido !== pedido.id && !entregado;
-                        const verChat = Boolean(pedido.telefono) && !entregado;
+                        const verChat = Boolean(pedido.conversacion_id);
                         const enviarCodigo = puede && pedido.codigo_oculto && !entregado;
                         const comprobante = puede && !pedido.comprobante_url && !entregado;
                         if (entregado || !esActual) {
@@ -754,7 +754,7 @@ function MonitorRepartidores({
                                         }}>Ver código</Button>
                                       ) : null}
                                       {verChat ? (
-                                        <Button variant="outline" className={`w-full ${verCodigo ? "" : "col-span-2"}`} onClick={() => abrirChat(pedido.telefono, onError, navigate)}>Ver chat</Button>
+                                        <Button variant="outline" className={`w-full ${verCodigo ? "" : "col-span-2"}`} onClick={() => navigate(`/dashboard/conversations/${pedido.conversacion_id}`)}>Abrir chat</Button>
                                       ) : null}
                                     </div>
                                     ) : null}
@@ -817,7 +817,7 @@ function MonitorRepartidores({
                                 }}>Ver código</Button>
                               ) : null}
                               {verChat ? (
-                                <Button variant="outline" className={`w-full ${verCodigo ? "" : "col-span-2"}`} onClick={() => abrirChat(pedido.telefono, onError, navigate)}>Ver chat</Button>
+                                <Button variant="outline" className={`w-full ${verCodigo ? "" : "col-span-2"}`} onClick={() => navigate(`/dashboard/conversations/${pedido.conversacion_id}`)}>Abrir chat</Button>
                               ) : null}
                             </div>
                             ) : null}
