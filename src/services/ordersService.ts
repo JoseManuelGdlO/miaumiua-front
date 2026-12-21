@@ -41,6 +41,7 @@ export interface Order {
   telefono_referencia?: string;
   email_referencia?: string;
   direccion_entrega: string;
+  direccion_partes?: { calle?: string; colonia?: string; numero?: string; referencias?: string } | null;
   lat?: number | null;
   lng?: number | null;
   place_id?: string | null;
@@ -54,6 +55,8 @@ export interface Order {
   codigo_promocion?: string | null;
   estado: 'pendiente' | 'confirmado' | 'en_preparacion' | 'en_camino' | 'entregado' | 'no_entregado' | 'cancelado';
   subtotal: number;
+  envio?: number;
+  adicionales?: Array<{ concepto: string; costo: number }>;
   descuento_total: number;
   total: number;
   is_active: boolean;
@@ -85,6 +88,8 @@ export interface Order {
       id: number;
       nombre: string;
       descripcion?: string;
+      compra_minima?: number | null;
+      envio_bajo_minimo?: number | null;
     };
   }>;
   paquetes?: Array<{
@@ -114,6 +119,7 @@ export interface CreateOrderData {
   telefono_referencia?: string;
   email_referencia?: string;
   direccion_entrega: string;
+  direccion_partes?: { calle?: string; colonia?: string; numero?: string; referencias?: string } | null;
   lat?: number | null;
   lng?: number | null;
   place_id?: string | null;
@@ -126,6 +132,7 @@ export interface CreateOrderData {
   metodo_pago: 'efectivo' | 'tarjeta' | 'transferencia' | 'pago_movil';
   notas?: string;
   codigo_promocion?: string;
+  adicionales?: Array<{ concepto: string; costo: number }>;
   productos?: Array<{
     fkid_producto: number;
     cantidad: number;
@@ -147,6 +154,7 @@ export interface UpdateOrderData {
   telefono_referencia?: string;
   email_referencia?: string;
   direccion_entrega?: string;
+  direccion_partes?: { calle?: string; colonia?: string; numero?: string; referencias?: string } | null;
   lat?: number | null;
   lng?: number | null;
   place_id?: string | null;
@@ -159,6 +167,7 @@ export interface UpdateOrderData {
   metodo_pago?: 'efectivo' | 'tarjeta' | 'transferencia' | 'pago_movil';
   notas?: string;
   codigo_promocion?: string;
+  adicionales?: Array<{ concepto: string; costo: number }>;
   productos?: Array<{
     id?: number;
     fkid_producto: number;

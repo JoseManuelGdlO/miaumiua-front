@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+.gm-err-container,
+.gm-err-autocomplete {
+  display: none !important;
+}
+
 /* Intelekia Design System - Inspired by the brain-tech logo */
 
 @layer base {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { cpDeDireccion } from "@/services/mapsService";
+import { partesDePlace } from "@/lib/direccionPedido";
 import { loadMaps, mapsApi, mapsAuthOk, mapsKey, onMapsAuthFailure } from "@/lib/googleMaps";
 import type { GeocodePrecision } from "@/services/ordersService";
 
@@ -14,6 +15,7 @@ export type PinPedido = {
 
 const BODEGA_DGO = { lat: 24.0277, lng: -104.6532 };
 const APROX = new Set(["APPROXIMATE", "GEOMETRIC_CENTER"]);
+const PRECISO_PIN = new Set(["ROOFTOP", "RANGE_INTERPOLATED"]);
 
 type Props = {
   direccion: string;
@@ -23,6 +25,8 @@ type Props = {
   pin: PinPedido | null;
   onPin: (pin: PinPedido | null) => void;
   onAvisoCp?: () => void;
+  onPartes?: (partes: { calle: string; numero: string; colonia: string }) => void;
+  onAuto?: () => void;
 };
 
 function aplicarCp(texto: string, actual: string, onCodigoPostal: (value: string) => void) {
@@ -38,6 +42,8 @@ export function AddressPinField({
   pin,
   onPin,
   onAvisoCp,
+  onPartes,
+  onAuto,
 }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const mapRef = useRef<HTMLDivElement | null>(null);
@@ -114,6 +120,8 @@ export function AddressPinField({
       const cp = place.address_components?.find((c) => c.types.includes("postal_code"))?.long_name
         || cpDeDireccion(texto);
       if (cp) onCodigoPostal(cp.replace(/\D/g, "").slice(0, 5));
+      onPartes?.(partesDePlace(place.address_components));
+      onAuto?.();
       const precision = (place.geometry?.location_type as GeocodePrecision | undefined) || "ROOFTOP";
       onPin({
         lat: loc.lat(),
@@ -178,9 +186,32 @@ export function AddressPinField({
       onPin(null);
     },
     onBlur: () => {
-      if (direccion.trim().length >= 10 && codigoPostal.replace(/\D/g, "").length !== 5 && !cpDeDireccion(direccion)) {
-        onAvisoCp?.();
+      const faltaCp = direccion.trim().length >= 10 && codigoPostal.replace(/\D/g, "").length !== 5 && !cpDeDireccion(direccion);
+      const geocoder = mapsApi()?.Geocoder;
+      if (!geocoder || direccion.trim().length < 8) {
+        if (faltaCp) onAvisoCp?.();
+        return;
       }
+      new geocoder().geocode({ address: direccion }, (results, status) => {
+        const hit = status === "OK" ? results?.[0] : null;
+        const cp = hit?.address_components?.find((c) => c.types.includes("postal_code"))?.long_name || "";
+        if (cp) onCodigoPostal(cp.replace(/\D/g, "").slice(0, 5));
+        else if (faltaCp) onAvisoCp?.();
+        const partes = hit ? partesDePlace(hit.address_components) : null;
+        if (!partes || (!partes.calle && !partes.colonia && !partes.numero)) return;
+        onPartes?.(partes);
+        onAuto?.();
+        const loc = hit?.geometry?.location;
+        if (loc && PRECISO_PIN.has(String(hit?.geometry?.location_type || ""))) {
+          onPin({
+            lat: loc.lat(),
+            lng: loc.lng(),
+            place_id: hit?.place_id || null,
+            geocode_precision: (hit?.geometry?.location_type as PinPedido["geocode_precision"]) || "ROOFTOP",
+            coordenadas_verificadas: false,
+          });
+        }
+      });
     },
     onPaste: (e: React.ClipboardEvent) => {
       const texto = `${e.clipboardData.getData("text") || ""}`;

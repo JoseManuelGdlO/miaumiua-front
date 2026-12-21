@@ -1,6 +1,8 @@
 import { falloHttp } from '@/lib/api-error';
 import { config } from '../config/environment';
 import { authService } from './authService';
+import type { GeocodePrecision } from './ordersService';
+import { busquedaDe, type DireccionPartes } from '@/lib/direccionPedido';
 
 const API_BASE_URL = config.apiBaseUrl;
 
@@ -23,10 +25,31 @@ export async function pinDeDireccion(
   ciudad?: string,
   codigo_postal?: string,
   estado?: string,
+  colonia?: string,
 ): Promise<boolean | null> {
+  const punto = await ubicarDireccion(address, ciudad, codigo_postal, estado, colonia);
+  if (punto === false || punto === null) return punto;
+  return true;
+}
+
+export async function ubicarDireccion(
+  address: string,
+  ciudad?: string,
+  codigo_postal?: string,
+  estado?: string,
+  colonia?: string,
+): Promise<{ lat: number; lng: number; place_id?: string | null; geocode_precision?: string | null } | false | null> {
   try {
-    const res = await mapsService.geocodeAddress(address, ciudad, undefined, codigo_postal, estado);
-    return Boolean(res?.success && res.data?.lat != null && res.data?.lng != null);
+    const res = await mapsService.geocodeAddress(address, ciudad, colonia, codigo_postal, estado);
+    if (res?.success && res.data?.lat != null && res.data?.lng != null) {
+      return {
+        lat: res.data.lat,
+        lng: res.data.lng,
+        place_id: res.data.place_id || null,
+        geocode_precision: res.data.geocode_precision || (res.data.aproximado ? "APPROXIMATE" : "ROOFTOP"),
+      };
+    }
+    return false;
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error
       ? Number((error as { status: number }).status)
@@ -35,10 +58,55 @@ export async function pinDeDireccion(
   }
 }
 
+export async function pinDelFormulario(opts: {
+  escrita: string;
+  partes: DireccionPartes;
+  codigoPostal: string;
+  ciudad?: string;
+  estado?: string;
+  pin?: { lat: number; lng: number; place_id?: string | null; geocode_precision?: GeocodePrecision | null; coordenadas_verificadas?: boolean } | null;
+}) {
+  const listo = Boolean(opts.pin?.lat != null && opts.pin?.lng != null && (opts.pin.place_id || opts.pin.coordenadas_verificadas));
+  if (listo && opts.pin) return { pin: opts.pin, sinUbicar: false };
+  const hallado = await ubicarDireccion(
+    busquedaDe(opts.escrita, opts.partes, opts.codigoPostal, opts.ciudad),
+    opts.ciudad,
+    opts.codigoPostal,
+    opts.estado,
+    opts.partes.colonia || undefined,
+  );
+  if (hallado && hallado !== null) {
+    return {
+      pin: {
+        lat: hallado.lat,
+        lng: hallado.lng,
+        place_id: hallado.place_id,
+        geocode_precision: (hallado.geocode_precision as GeocodePrecision | null) || "ROOFTOP",
+        coordenadas_verificadas: false,
+      },
+      sinUbicar: false,
+    };
+  }
+  return { pin: null, sinUbicar: hallado === false };
+}
+
 interface Coordinates {
   lat: number;
   lng: number;
 }
+
+export type SugerenciaDireccion = {
+  texto: string;
+  formatted_address?: string;
+  calle?: string;
+  colonia?: string;
+  numero?: string;
+  codigo_postal?: string;
+  lat?: number | null;
+  lng?: number | null;
+  place_id?: string | null;
+  geocode_precision?: string | null;
+};
 
 interface GeocodeResponse {
   success: boolean;
@@ -47,6 +115,8 @@ interface GeocodeResponse {
     lng: number;
     formatted_address?: string;
     aproximado?: boolean;
+    place_id?: string | null;
+    geocode_precision?: string | null;
   };
 }
 
@@ -114,6 +184,19 @@ class MapsService {
       method: 'POST',
       body: JSON.stringify({ address, ciudad, colonia, codigo_postal, estado }),
     });
+  }
+
+  async sugerirDireccion(
+    q: string,
+    tipo: 'calle' | 'colonia' | 'direccion',
+    ciudad?: string,
+    estado?: string,
+  ): Promise<SugerenciaDireccion[]> {
+    const res = await this.request<{ success: boolean; data: SugerenciaDireccion[] }>('/maps/sugerencias', {
+      method: 'POST',
+      body: JSON.stringify({ q, tipo, ciudad, estado }),
+    });
+    return res.data || [];
   }
 
   async geocodeMultipleAddresses(

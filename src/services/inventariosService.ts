@@ -20,6 +20,7 @@ export interface Inventario {
   fkid_ciudad: number;
   fkid_proveedor: number;
   compra_minima?: number | null;
+  envio_bajo_minimo?: number | null;
   baja_logica: boolean;
   imagen_url?: string | null;
   created_at: string;
@@ -75,6 +76,7 @@ export interface CreateInventarioData {
   fkid_ciudad: number;
   fkid_proveedor: number;
   compra_minima?: number | null;
+  envio_bajo_minimo?: number | null;
 }
 
 export interface UpdateInventarioData {
@@ -94,6 +96,7 @@ export interface UpdateInventarioData {
   fkid_ciudad?: number;
   fkid_proveedor?: number;
   compra_minima?: number | null;
+  envio_bajo_minimo?: number | null;
 }
 
 export interface InventariosResponse {

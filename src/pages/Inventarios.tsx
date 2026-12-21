@@ -354,6 +354,7 @@ const Inventarios = () => {
                             {Number(inventario.compra_minima) > 0 ? (
                               <div className="text-muted-foreground">
                                 Compra: {formatCount(Number(inventario.compra_minima))}
+                                {Number(inventario.envio_bajo_minimo) > 0 ? ` · envío $${Number(inventario.envio_bajo_minimo).toFixed(2)}` : ""}
                               </div>
                             ) : null}
                           </div>

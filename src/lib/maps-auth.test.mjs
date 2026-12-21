@@ -44,6 +44,8 @@ function el(tag, text, kids = [], className = '') {
 test('esAvisoMaps reconoce el diálogo de auth', () => {
   const box = el('div', 'Esta página no puede cargar Google Maps correctamente.', [el('button', 'Aceptar')]);
   assert.equal(esAvisoMaps(box), true);
+  assert.equal(esAvisoMaps(el('div', 'Esta página no cargó bien Google Maps.', [el('button', 'Aceptar')])), true);
+  assert.equal(esAvisoMaps(el('div', 'mapa', [], 'gm-err-container')), true);
   assert.equal(esAvisoMaps(el('div', 'Dirección de entrega')), false);
 });
 

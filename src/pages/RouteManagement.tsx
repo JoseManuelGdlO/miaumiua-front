@@ -752,9 +752,13 @@ const RouteManagement = () => {
         estado: route.estado,
         ...(route.notas ? { notas: route.notas } : {}),
       });
-      const res = await routesService.getRouteById(routeId);
-      if (res.success && res.data) {
-        setRoutes((prev) => prev.map((item) => (item.id === routeId ? res.data : item)));
+      try {
+        const res = await routesService.getRouteById(routeId);
+        if (res.success && res.data) {
+          setRoutes((prev) => prev.map((item) => (item.id === routeId ? res.data : item)));
+        }
+      } catch {
+        // El PUT ya guardó; el detalle se recarga al volver a entrar.
       }
       toast({ title: "Ruta guardada", description: route.nombre_ruta });
     } catch (error) {

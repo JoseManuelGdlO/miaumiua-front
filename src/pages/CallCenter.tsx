@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronDown, ClipboardCheck, Download, Eye, Headphones, History, Inbox, LifeBuoy, Loader2, LogOut, Package, Phone, Receipt, RefreshCw, Search, Truck, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -477,6 +478,7 @@ function MonitorRepartidores({
     at: number;
   } | null>(null);
   const [gpsPausado, setGpsPausado] = useState(false);
+  const [omitirForzado, setOmitirForzado] = useState<{ id: number; valor: boolean } | null>(null);
   const nombres = new Map<number, string>();
   for (const pedido of pedidos) {
     if (pedido.repartidor) nombres.set(pedido.repartidor.id, pedido.repartidor.nombre_completo);
@@ -581,17 +583,6 @@ function MonitorRepartidores({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant={row.paradas.some((pedido) => pedido.repartidor?.puede_omitir) ? "default" : "outline"}
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => {
-                    const activo = row.paradas.some((pedido) => pedido.repartidor?.puede_omitir);
-                    void callCenterService.permitirOmitir(id, !activo).then(() => onChanged()).catch(onError);
-                  }}
-                >
-                  {row.paradas.some((pedido) => pedido.repartidor?.puede_omitir) ? "Omitir paradas activo" : "Permitir omitir paradas"}
-                </Button>
                 {row.paradas.length > 0 ? (
                   <>
                     <Button variant="outline" size="sm" onClick={() => exportarHoja(row.paradas, nombre, "salida")}><Download className="h-4 w-4" /> Hoja de salida</Button>
@@ -601,6 +592,31 @@ function MonitorRepartidores({
                 <Button variant="outline" onClick={() => setElegido(null)}>Cerrar</Button>
               </div>
             </div>
+            {(() => {
+              const servidor = [...row.paradas, ...solicitudes.filter((solicitud) => solicitud.repartidor?.id === id)]
+                .some((item) => item.repartidor?.puede_omitir);
+              const omitir = omitirForzado?.id === id ? omitirForzado.valor : servidor;
+              return (
+                <div className="flex items-center justify-between gap-4 border-t px-4 py-3">
+                  <div>
+                    <p className="font-semibold">Omitir paradas</p>
+                    <p className={`text-sm font-semibold ${omitir ? "text-emerald-700" : "text-muted-foreground"}`}>{omitir ? "Prendido" : "Apagado"}</p>
+                  </div>
+                  <Switch
+                    aria-label="Permitir omitir paradas"
+                    checked={omitir}
+                    disabled={busy}
+                    onCheckedChange={(valor) => {
+                      setOmitirForzado({ id, valor });
+                      void callCenterService.permitirOmitir(id, valor).then(() => onChanged()).catch((error) => {
+                        setOmitirForzado(null);
+                        onError(error);
+                      });
+                    }}
+                  />
+                </div>
+              );
+            })()}
             <div className="grid gap-4 bg-muted/40 p-4 lg:grid-cols-2">
               {(() => {
                 const rutaId = row.paradas

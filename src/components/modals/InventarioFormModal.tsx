@@ -54,6 +54,7 @@ const EMPTY = {
   fkid_proveedor: "",
   compra_minima_enabled: false,
   compra_minima: "",
+  envio_bajo_minimo: "",
 };
 
 function imageUrl(url: string | null | undefined) {
@@ -151,6 +152,7 @@ const InventarioFormModal = ({ isOpen, onClose, onSuccess, inventario }: Inventa
       fkid_proveedor: String(inventario.fkid_proveedor || inventario.proveedor?.id || ""),
       compra_minima_enabled: compraMinimaEnabled,
       compra_minima: compraMinimaEnabled ? String(compraMinima) : "",
+      envio_bajo_minimo: compraMinimaEnabled && inventario.envio_bajo_minimo != null ? String(inventario.envio_bajo_minimo) : "",
     };
     setFormData(next);
     setBaseline(next);
@@ -204,6 +206,7 @@ const InventarioFormModal = ({ isOpen, onClose, onSuccess, inventario }: Inventa
     fkid_ciudad: parseInt(formData.fkid_ciudad, 10),
     fkid_proveedor: parseInt(formData.fkid_proveedor, 10),
     compra_minima: formData.compra_minima_enabled ? parseInt(formData.compra_minima, 10) : null,
+    envio_bajo_minimo: formData.compra_minima_enabled ? parseFloat(formData.envio_bajo_minimo) : null,
   });
 
   const missingKeys = (n: number) => {
@@ -211,7 +214,7 @@ const InventarioFormModal = ({ isOpen, onClose, onSuccess, inventario }: Inventa
     if (n === 1) return (["sku", "nombre", "fkid_categoria", "fkid_peso", "fkid_proveedor", "fkid_ciudad"] as const).filter(empty);
     if (n === 2) {
       const keys: Array<keyof typeof EMPTY> = ["stock_inicial", "stock_minimo", "stock_maximo"];
-      if (formData.compra_minima_enabled) keys.push("compra_minima");
+      if (formData.compra_minima_enabled) keys.push("compra_minima", "envio_bajo_minimo");
       return keys.filter(empty);
     }
     return (["precio_venta", "costo_unitario"] as const).filter(empty);
@@ -250,8 +253,13 @@ const InventarioFormModal = ({ isOpen, onClose, onSuccess, inventario }: Inventa
     }
     if (formData.compra_minima_enabled) {
       const valor = parseInt(formData.compra_minima, 10);
+      const envio = parseFloat(formData.envio_bajo_minimo);
       if (isNaN(valor) || valor <= 0) {
         toast({ title: "Error", description: "La compra mínima debe ser mayor a 0", variant: "destructive" });
+        return;
+      }
+      if (isNaN(envio) || envio <= 0) {
+        toast({ title: "Error", description: "El envío por no llegar al mínimo debe ser mayor a 0", variant: "destructive" });
         return;
       }
     }
@@ -447,19 +455,39 @@ const InventarioFormModal = ({ isOpen, onClose, onSuccess, inventario }: Inventa
                       ...prev,
                       compra_minima_enabled: !!checked,
                       compra_minima: checked ? prev.compra_minima : "",
+                      envio_bajo_minimo: checked ? prev.envio_bajo_minimo : "",
                     }))}
                   />
                   <Label htmlFor="compra_minima_enabled" className="cursor-pointer">Compra mínima</Label>
                 </div>
                 {formData.compra_minima_enabled && (
-                  <Input
-                    type="number"
-                    min={1}
-                    value={formData.compra_minima}
-                    onChange={(e) => setField("compra_minima", e.target.value)}
-                    placeholder="Unidades"
-                    className={cn("w-28", mark("compra_minima"))}
-                  />
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="compra_minima">Unidades mínimas</Label>
+                      <Input
+                        id="compra_minima"
+                        type="number"
+                        min={1}
+                        value={formData.compra_minima}
+                        onChange={(e) => setField("compra_minima", e.target.value)}
+                        placeholder="Unidades"
+                        className={cn("w-28", mark("compra_minima"))}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="envio_bajo_minimo">Envío si no llega</Label>
+                      <MoneyInput
+                        id="envio_bajo_minimo"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={formData.envio_bajo_minimo}
+                        onChange={(e) => setField("envio_bajo_minimo", e.target.value)}
+                        placeholder="0.00"
+                        className={cn("w-32", mark("envio_bajo_minimo"))}
+                      />
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
