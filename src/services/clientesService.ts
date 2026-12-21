@@ -10,6 +10,7 @@ export interface Cliente {
   fkid_ciudad: number;
   canal_contacto?: string;
   direccion_entrega?: string;
+  direcciones_ocultas?: string[] | null;
   puntos_lealtad: number;
   notas_especiales?: string;
   es_distribuidor?: boolean;
@@ -54,6 +55,7 @@ export interface UpdateClienteData {
   fkid_ciudad?: number;
   canal_contacto?: string;
   direccion_entrega?: string;
+  direcciones_ocultas?: string[] | null;
   notas_especiales?: string;
   es_distribuidor?: boolean;
   tipo_cuenta?: 'general' | 'veterinaria' | 'distribuidor';

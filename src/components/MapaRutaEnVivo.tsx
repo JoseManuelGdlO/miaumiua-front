@@ -204,18 +204,22 @@ export function MapaRutaEnVivo({
         return;
       }
       const parada = destinoActual(paradas, destinoId);
+      const guardado = destPedido(parada?.lat, parada?.lng, null);
+      if (guardado) {
+        setDest(guardado);
+        return;
+      }
       const query = parada?.direccion?.trim();
       const casa = query ? await geocodeDireccion(maps, query, ciudad) : null;
       if (!vivo) return;
-      const guardado = destPedido(parada?.lat, parada?.lng, casa);
-      setDest(casa || guardado);
+      setDest(casa);
     }).catch(() => {
       if (vivo) setFailed(true);
     });
     return () => {
       vivo = false;
     };
-  }, [key, apagada, ciudad, destinoId, paradas.length, actual?.id, actual?.direccion]);
+  }, [key, apagada, ciudad, destinoId, paradas.length, actual?.id, actual?.direccion, actual?.lat, actual?.lng]);
 
   useEffect(() => {
     let alive = true;

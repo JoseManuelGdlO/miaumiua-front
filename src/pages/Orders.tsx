@@ -723,6 +723,10 @@ const Orders = () => {
                     <p><strong>Fecha:</strong> {formatDate(getOrderCreatedDate(selectedOrder))}</p>
                     <p><strong>Método de Pago:</strong> {selectedOrder.metodo_pago}</p>
                     <p><strong>Total:</strong> {formatCurrency(selectedOrder.total)}</p>
+                    {Number(selectedOrder.envio) > 0 ? <p><strong>Envío por compra mínima:</strong> {formatCurrency(Number(selectedOrder.envio))}</p> : null}
+                    {(selectedOrder.adicionales || []).map((item) => (
+                      <p key={item.concepto}><strong>{item.concepto}:</strong> {formatCurrency(Number(item.costo))}</p>
+                    ))}
                     {selectedOrder.metodo_pago === "tarjeta" &&
                       (() => {
                         const checkoutUrl = getStripeCheckoutUrl(selectedOrder);

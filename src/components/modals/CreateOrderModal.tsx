@@ -33,10 +33,12 @@ import PromotionSelector from "@/components/ui/PromotionSelector";
 import ClienteSelector from "@/components/ui/ClienteSelector";
 import { packagesService } from "@/services/packagesService";
 import type { Package } from "@/services/packagesService";
-import { AVISO_SIN_UBICAR, direccionConCp, pinDeDireccion } from "@/services/mapsService";
+import { AVISO_SIN_UBICAR, direccionConCp, pinDelFormulario } from "@/services/mapsService";
 import { AddressPinField, type PinPedido } from "@/components/AddressPinField";
+import { CamposDireccion } from "@/components/CamposDireccion";
+import { PARTES_VACIAS, hayPartes, ocultaDireccion, partesDe, type DireccionPartes } from "@/lib/direccionPedido";
 import { DateField } from "@/components/ui/date-field";
-import { Loader2, Plus, Trash2, Package as PackageIcon, Package2, ChevronLeft, ChevronRight, MapPin, ShoppingBag, Tag, User } from "lucide-react";
+import { Loader2, Plus, Trash2, X, Package as PackageIcon, Package2, ChevronLeft, ChevronRight, MapPin, ShoppingBag, Tag, User } from "lucide-react";
 
 interface CreateOrderModalProps {
   open: boolean;
@@ -93,7 +95,8 @@ const EMPTY_ORDER_FORM = {
 const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderModalProps) => {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
-  const [direcciones, setDirecciones] = useState<string[]>([]);
+  const [direcciones, setDirecciones] = useState<Array<{ texto: string; partes: DireccionPartes | null }>>([]);
+  const [partes, setPartes] = useState<DireccionPartes>(PARTES_VACIAS);
   /** Pedido creado con tarjeta pero falló la generación del link Stripe: permite reintentar sin recrear el pedido */
   const [pendingStripeOrderId, setPendingStripeOrderId] = useState<number | null>(null);
   const [stripeRetryLoading, setStripeRetryLoading] = useState(false);
@@ -102,9 +105,11 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
   const [products, setProducts] = useState<ProductFormData[]>([]);
   const [packages, setPackages] = useState<PackageFormData[]>([]);
   const [selectedPromotion, setSelectedPromotion] = useState<Promotion | null>(null);
+  const [adicionales, setAdicionales] = useState<Array<{ concepto: string; costo: string }>>([]);
   
   const [formData, setFormData] = useState(EMPTY_ORDER_FORM);
   const [pinPedido, setPinPedido] = useState<PinPedido | null>(null);
+  const [numeroAuto, setNumeroAuto] = useState(false);
   const [step, setStep] = useState(1);
   const [wasOpen, setWasOpen] = useState(open);
 
@@ -115,11 +120,15 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
     setWasOpen(open);
     if (open) {
       setFormData(EMPTY_ORDER_FORM);
+      setPartes(PARTES_VACIAS);
+      setDirecciones([]);
       setPinPedido(null);
+      setNumeroAuto(false);
       setSelectedCliente(null);
       setProducts([]);
       setPackages([]);
       setSelectedPromotion(null);
+      setAdicionales([]);
       setPendingStripeOrderId(null);
       setStripeRetryLoading(false);
       setStep(1);
@@ -268,16 +277,27 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
         direccion_entrega: cliente.direccion_entrega || "",
         codigo_postal: (cliente.direccion_entrega || "").match(/\b(\d{5})\b/)?.[1] || prev.codigo_postal,
       }));
+      setPartes(PARTES_VACIAS);
       setPinPedido(null);
+      setNumeroAuto(false);
       void promotionsService.paraCliente(cliente.telefono).then((response) => {
         handlePromotionSelect(response.data?.promotion || null);
       }).catch(() => {});
       void ordersService.getOrdersByClient(cliente.id).then((response) => {
-        const previas = (response.data?.pedidos || []).map((row) => row.direccion_entrega).filter(Boolean);
-        const unicas = [...new Set([cliente.direccion_entrega || "", ...previas].map((row) => row.trim()).filter((row) => row.length >= 10))];
-        setDirecciones(unicas);
+        const vistas = new Set<string>();
+        const lista: Array<{ texto: string; partes: DireccionPartes | null }> = [];
+        const meter = (texto: string, partesPedido?: DireccionPartes | null) => {
+          const limpio = texto.trim();
+          const clave = limpio.toLowerCase();
+          if (limpio.length < 10 || vistas.has(clave) || ocultaDireccion(limpio, cliente.direcciones_ocultas)) return;
+          vistas.add(clave);
+          lista.push({ texto: limpio, partes: partesPedido ? partesDe(partesPedido) : null });
+        };
+        meter(cliente.direccion_entrega || "");
+        for (const row of response.data?.pedidos || []) meter(row.direccion_entrega || "", row.direccion_partes ? partesDe(row.direccion_partes) : null);
+        setDirecciones(lista);
         setPinPedido(null);
-      }).catch(() => setDirecciones(cliente.direccion_entrega ? [cliente.direccion_entrega] : []));
+      }).catch(() => setDirecciones(cliente.direccion_entrega && !ocultaDireccion(cliente.direccion_entrega, cliente.direcciones_ocultas) ? [{ texto: cliente.direccion_entrega, partes: null }] : []));
     } else {
       setSelectedCliente(null);
       handlePromotionSelect(null);
@@ -290,6 +310,7 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
         direccion_entrega: "",
         codigo_postal: "",
       }));
+      setPartes(PARTES_VACIAS);
       setDirecciones([]);
     }
   };
@@ -415,8 +436,16 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
 
       const ciudad = cities.find((row) => String(row.id) === formData.fkid_ciudad);
       const direccion = direccionConCp(formData.direccion_entrega, codigoPostal);
-      const pinListo = Boolean(pinPedido?.lat != null && pinPedido?.lng != null && (pinPedido.place_id || pinPedido.coordenadas_verificadas));
-      if (!pinListo && await pinDeDireccion(direccion, ciudad?.nombre, codigoPostal, ciudad?.departamento) === false) {
+      const partesPedido = partesDe(partes);
+      const ubicado = await pinDelFormulario({
+        escrita: direccion,
+        partes: partesPedido,
+        codigoPostal,
+        ciudad: ciudad?.nombre,
+        estado: ciudad?.departamento,
+        pin: pinPedido,
+      });
+      if (ubicado.sinUbicar) {
         toast({
           title: "Dirección sin ubicar",
           description: `${AVISO_SIN_UBICAR} El pedido se guarda, pero no va a aparecer en el mapa.`,
@@ -428,12 +457,13 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
          telefono_referencia: formData.telefono_referencia || undefined,
          email_referencia: formData.email_referencia || undefined,
          direccion_entrega: direccion,
-         ...(pinListo ? {
-           lat: pinPedido!.lat,
-           lng: pinPedido!.lng,
-           place_id: pinPedido!.place_id,
-           geocode_precision: pinPedido!.geocode_precision,
-           coordenadas_verificadas: Boolean(pinPedido!.coordenadas_verificadas),
+         direccion_partes: hayPartes(partesPedido) ? partesPedido : null,
+         ...(ubicado.pin ? {
+           lat: ubicado.pin.lat,
+           lng: ubicado.pin.lng,
+           place_id: ubicado.pin.place_id,
+           geocode_precision: ubicado.pin.geocode_precision,
+           coordenadas_verificadas: Boolean(ubicado.pin.coordenadas_verificadas),
          } : {}),
          fkid_ciudad: parseInt(formData.fkid_ciudad),
          fecha_entrega_estimada: formData.fecha_entrega_estimada,
@@ -443,6 +473,7 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
          metodo_pago: formData.metodo_pago as any,
          notas: formData.notas || undefined,
          codigo_promocion: formData.codigo_promocion || undefined,
+         adicionales: extras,
          productos: productosValidos.length > 0 ? productosValidos.map(p => ({
            fkid_producto: p.fkid_producto,
            cantidad: p.cantidad,
@@ -553,6 +584,19 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
     precio_total: lineTotal(p.cantidad, Number(p.precio_unidad || 0), p.descuento_producto),
   })));
   const totalConPromo = Math.max(0, subtotal - descuentoPromo);
+  const sueltos = products.filter((p) => p.fkid_producto && p.producto && p.cantidad > 0);
+  const envio = packages.some((p) => p.fkid_paquete) || sueltos.length !== 1
+    ? 0
+    : (() => {
+        const producto = sueltos[0];
+        const minimo = Number(producto.producto?.compra_minima) || 0;
+        const cobro = Number(producto.producto?.envio_bajo_minimo) || 0;
+        return minimo >= 1 && producto.cantidad < minimo && cobro > 0 ? cobro : 0;
+      })();
+  const extras = adicionales
+    .map((item) => ({ concepto: item.concepto.trim(), costo: Number(item.costo) || 0 }))
+    .filter((item) => item.concepto && item.costo > 0);
+  const totalPedido = totalConPromo + envio + extras.reduce((sum, item) => sum + item.costo, 0);
   const itemsCount = products.filter((p) => p.fkid_producto).length + packages.filter((p) => p.fkid_paquete).length;
 
   const dirty = () =>
@@ -601,10 +645,17 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
             <span>-{money(descuentoPromo)}</span>
           </div>
         ) : null}
+        {envio > 0 ? <div className="flex justify-between"><span>Envío por compra mínima</span><span>{money(envio)}</span></div> : null}
+        {extras.map((item) => (
+          <div key={item.concepto} className="flex justify-between">
+            <span>{item.concepto}</span>
+            <span>{money(item.costo)}</span>
+          </div>
+        ))}
       </div>
       <div className="flex justify-between text-base font-semibold">
         <span>Total</span>
-        <span className="text-primary">{money(totalConPromo)}</span>
+        <span className="text-primary">{money(totalPedido)}</span>
       </div>
       {selectedCliente ? (
         <p className="text-xs text-muted-foreground">
@@ -713,12 +764,32 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
                   {direcciones.length > 0 ? (
                     <div className="flex flex-wrap gap-2">
                       {direcciones.map((direccion) => (
-                        <button key={direccion} type="button" className="rounded-md bg-muted px-2 py-1 text-left text-sm" onClick={() => {
-                          handleInputChange("direccion_entrega", direccion);
-                          const cp = direccion.match(/\b(\d{5})\b/)?.[1];
-                          if (cp) handleInputChange("codigo_postal", cp);
-                          setPinPedido(null);
-                        }}>{direccion}</button>
+                        <div key={direccion.texto} className="group relative">
+                          <button type="button" className="rounded-md bg-muted py-1 pl-2 pr-7 text-left text-sm" onClick={() => {
+                            handleInputChange("direccion_entrega", direccion.texto);
+                            const cp = direccion.texto.match(/\b(\d{5})\b/)?.[1];
+                            if (cp) handleInputChange("codigo_postal", cp);
+                            setPartes(direccion.partes || PARTES_VACIAS);
+                            setPinPedido(null);
+                          }}>{direccion.texto}</button>
+                          <button
+                            type="button"
+                            aria-label="Quitar dirección guardada"
+                            className="absolute right-1 top-1/2 hidden h-5 w-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground group-hover:flex"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!selectedCliente) return;
+                              const ocultas = [...new Set([...(selectedCliente.direcciones_ocultas || []), direccion.texto])];
+                              setDirecciones((prev) => prev.filter((row) => row.texto !== direccion.texto));
+                              setSelectedCliente({ ...selectedCliente, direcciones_ocultas: ocultas });
+                              void clientesService.updateCliente(selectedCliente.id, { direcciones_ocultas: ocultas }).catch(() => {
+                                toast({ title: "No se pudo quitar", description: "La dirección sigue en la lista.", variant: "destructive" });
+                              });
+                            }}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       ))}
                     </div>
                   ) : null}
@@ -729,6 +800,8 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
                     onCodigoPostal={(value) => handleInputChange("codigo_postal", value)}
                     pin={pinPedido}
                     onPin={setPinPedido}
+                    onPartes={(siguientes) => setPartes((prev) => ({ ...prev, ...siguientes }))}
+                    onAuto={() => setNumeroAuto(true)}
                     onAvisoCp={() => toast({
                       title: "Código postal",
                       description: "No vimos 5 dígitos en la dirección. Llénalo a mano.",
@@ -800,6 +873,16 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
                   </div>
                   )}
                 </div>
+                <CamposDireccion
+                  partes={partes}
+                  onChange={setPartes}
+                  ciudad={cities.find((row) => String(row.id) === formData.fkid_ciudad)?.nombre}
+                  estado={cities.find((row) => String(row.id) === formData.fkid_ciudad)?.departamento}
+                  onCodigoPostal={(value) => handleInputChange("codigo_postal", value)}
+                  onPin={setPinPedido}
+                  resaltarNumero={numeroAuto}
+                  onNumeroEditado={() => setNumeroAuto(false)}
+                />
               </section>
             </div>
           ) : null}
@@ -1180,6 +1263,35 @@ const CreateOrderModal = ({ open, onOpenChange, onOrderCreated }: CreateOrderMod
                     placeholder="Instrucciones especiales para la entrega..."
                     rows={3}
                   />
+                </div>
+                <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-3">
+                  <div className="flex items-center justify-between">
+                    <Label>Adicionales</Label>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setAdicionales((prev) => [...prev, { concepto: "", costo: "" }])}>
+                      <Plus className="mr-1 h-4 w-4" />
+                      Agregar
+                    </Button>
+                  </div>
+                  {adicionales.map((item, index) => (
+                    <div key={index} className="grid grid-cols-[1fr_110px_auto] gap-2">
+                      <Input
+                        value={item.concepto}
+                        onChange={(e) => setAdicionales((prev) => prev.map((row, i) => i === index ? { ...row, concepto: e.target.value } : row))}
+                        placeholder="Concepto"
+                      />
+                      <Input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={item.costo}
+                        onChange={(e) => setAdicionales((prev) => prev.map((row, i) => i === index ? { ...row, costo: e.target.value } : row))}
+                        placeholder="Costo"
+                      />
+                      <Button type="button" variant="ghost" size="icon" onClick={() => setAdicionales((prev) => prev.filter((_, i) => i !== index))}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
                 </div>
               </div>
               {resumen}

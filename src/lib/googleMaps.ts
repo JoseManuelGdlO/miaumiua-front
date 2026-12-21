@@ -25,7 +25,12 @@ type MapsWindow = Window & {
         geocode: (
           req: { address: string },
           cb: (
-            results: Array<{ geometry: { location: { lat: () => number; lng: () => number } } }> | null,
+            results: Array<{
+              place_id?: string;
+              formatted_address?: string;
+              address_components?: Array<{ types: string[]; long_name: string }>;
+              geometry: { location: { lat: () => number; lng: () => number }; location_type?: string };
+            }> | null,
             status: string,
           ) => void,
         ) => void;
