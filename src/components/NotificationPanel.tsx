@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import { useNotificationStream } from "@/hooks/useNotificationStream";
 
 const NotificationPanel = () => {
@@ -55,14 +56,26 @@ const NotificationPanel = () => {
         return [mapped, ...withoutDup].slice(0, 10);
       });
 
-      if (!openRef.current && !mapped.read) {
+      if (!openRef.current && mapped.cierrePendiente) {
+        toast({
+          title: "Urgente: revisa este checkout",
+          description: `${mapped.title}\n${mapped.message}`,
+          className: "border-2 border-red-600",
+          duration: 30000,
+          action: (
+            <ToastAction altText="Revisar checkout" onClick={() => handleNotificationNavigation(mapped, navigate)}>
+              Revisar checkout
+            </ToastAction>
+          ),
+        });
+      } else if (!openRef.current && !mapped.read) {
         toast({
           title: mapped.title,
           description: mapped.message || undefined,
         });
       }
     });
-  }, [stream, toast]);
+  }, [stream, toast, navigate]);
 
   const loadNotifications = async () => {
     try {
@@ -146,7 +159,7 @@ const NotificationPanel = () => {
   const markAllAsRead = async () => {
     try {
       await notificationsService.markAllAsRead();
-      stream?.dismissAvisos((aviso) => aviso.origen === "check_in");
+      stream?.dismissAvisos((aviso) => aviso.origen === "check_in" || aviso.origen === "cierre_dia");
       setNotifications(prev =>
         prev.map(n => n.preserveUnread ? n : { ...n, read: true })
       );
@@ -201,7 +214,11 @@ const NotificationPanel = () => {
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => {
+      setOpen(next);
+      // Los cierres resueltos en Call Center no llegan por el stream.
+      if (next && notifications.some((n) => n.cierrePendiente)) void loadNotifications();
+    }}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="relative">
           <Bell className="h-4 w-4" />
@@ -259,7 +276,8 @@ const NotificationPanel = () => {
                     tabIndex={0}
                     className={cn(
                       "group mb-2 cursor-pointer transition-colors hover:bg-muted/50",
-                      !notification.read && "bg-primary/5 border-primary/20"
+                      !notification.read && "bg-primary/5 border-primary/20",
+                      notification.cierrePendiente && "border-2 border-red-600"
                     )}
                     onClick={() => handleNotificacionClick(notification)}
                     onKeyDown={(e) => {
@@ -276,6 +294,9 @@ const NotificationPanel = () => {
                         </div>
                         
                         <div className="min-w-0 flex-1">
+                          {notification.cierrePendiente && (
+                            <p className="mb-1.5"><span className="inline-block rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">Urgente: revisa este checkout</span></p>
+                          )}
                           <div className="mb-1 flex items-start justify-between gap-2">
                             <h4 className={cn(
                               "text-sm font-medium leading-snug",

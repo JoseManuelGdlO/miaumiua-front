@@ -13,7 +13,7 @@ export type ColaAviso = { id: string; origen: string; ruta: string };
 
 function rutaDeAviso(tipo: string | undefined, id: string | number) {
   if (tipo === "check_in") return `/dashboard/call-center?tab=checkin&solicitud=${id}`;
-  if (tipo === "cierre_dia") return "/dashboard/call-center?tab=checkout";
+  if (tipo === "cierre_dia") return `/dashboard/call-center?tab=checkout&aviso=${id}`;
   if (tipo === "soporte") return `/dashboard/call-center?tab=soporte&aviso=${id}`;
   if (tipo === "llamada_cliente") return `/dashboard/call-center?tab=despacho&aviso=${id}`;
   return "";

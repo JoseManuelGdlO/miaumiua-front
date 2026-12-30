@@ -23,6 +23,7 @@ export interface BackendNotification {
     [key: string]: any;
   } | null;
   created_at: string;
+  createdAt?: string;
   updated_at: string;
 }
 
@@ -138,6 +139,7 @@ export interface Notification {
   priority: 'high' | 'medium' | 'low' | 'urgent';
   read: boolean;
   preserveUnread?: boolean;
+  cierrePendiente?: boolean;
   actionUrl?: string;
   action?: NotificationAction;
   errorDetails?: string;
@@ -159,6 +161,17 @@ export const ORIGEN_COLA: Record<string, string> = {
 
 export const esAvisoDeCola = (tipo?: string) => Boolean(tipo && ORIGEN_COLA[tipo]);
 
+const diaMexico = (date: Date) => date.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+
+// La cola de Call Center solo muestra los cierres de hoy.
+const esCierrePendiente = (n: BackendNotification) => {
+  const datos = n.datos || {};
+  if (datos.tipo !== 'cierre_dia' || n.leida || datos.archivada === true) return false;
+  if (datos.estado_solicitud === 'cancelada' || datos.estado_solicitud === 'atendida') return false;
+  const creada = n.created_at || n.createdAt;
+  return (creada ? diaMexico(new Date(creada)) : n.fecha_creacion) === diaMexico(new Date());
+};
+
 const CONVERSATION_DETAIL_PATH = '/dashboard/conversations';
 
 export const getConversationNavigationPath = (conversacionId: string | number): string =>
@@ -170,7 +183,7 @@ export const resolveNotificationNavigationPath = (notification: Notification): s
   }
 
   if (notification.tipo === 'cierre_dia') {
-    return '/dashboard/call-center?tab=checkout';
+    return `/dashboard/call-center?tab=checkout&aviso=${notification.id}`;
   }
 
   if (notification.tipo === 'soporte') {
@@ -327,6 +340,7 @@ class NotificationsService {
     const conversationId = this.resolveConversationId(datos);
     const repartidorNombre = typeof datos.repartidor_nombre === 'string' ? datos.repartidor_nombre.trim() : '';
     const isCheckIn = datos.tipo === 'check_in';
+    const cierrePendiente = esCierrePendiente(backendNotif);
     
     // Mapear prioridad del backend al frontend
     const priorityMap: Record<string, 'high' | 'medium' | 'low' | 'urgent'> = {
@@ -347,7 +361,8 @@ class NotificationsService {
       timestamp: fechaHora,
       priority: priorityMap[backendNotif.prioridad] || 'medium',
       read: backendNotif.leida,
-      preserveUnread: isCheckIn,
+      preserveUnread: isCheckIn || cierrePendiente,
+      cierrePendiente,
       actionUrl: isCheckIn ? checkInValidationPath(backendNotif.id) : datos.actionUrl,
       action: datos.accion,
       errorDetails: datos.errorDetails,

@@ -424,6 +424,68 @@ function AvisoFalla({ paradas, motivo, repartidorId, onChanged, onError }: { par
   );
 }
 
+const MOTIVOS_CIERRE: Record<string, string> = {
+  averia: "Avería del vehículo",
+  clima: "Clima",
+  accidente: "Accidente",
+  emergencia: "Emergencia personal",
+  otro: "Otro",
+};
+
+const ESTADOS_CHECKOUT = {
+  "Por aprobar": "bg-red-600 text-white",
+  "Sin checkout": "border border-red-600 bg-white text-red-700",
+  "En ruta": "bg-amber-100 text-amber-900",
+  Cerrado: "bg-zinc-200 text-zinc-700",
+};
+type EstadoCheckout = keyof typeof ESTADOS_CHECKOUT;
+
+const paradaAbierta = (pedido: PedidoDia) =>
+  !["entregado", "fallido"].includes(pedido.estado_entrega) && !["entregado", "no_entregado", "cancelado"].includes(pedido.estado);
+
+function estadoCheckout(pedidos: PedidoDia[], solicitudes: Solicitud[], depositos: DepositoRuta[], id: number, nombre: string): EstadoCheckout | null {
+  if (solicitudes.some((row) => row.tipo === "cierre_dia" && row.repartidor?.id === id)) return "Por aprobar";
+  const paradas = pedidos.filter((pedido) => pedido.repartidor?.id === id);
+  const jornada = paradas[0]?.jornada_estado;
+  if (jornada === "cerrada" || depositos.some((row) => row.repartidor_id === id || row.repartidor === nombre)) return "Cerrado";
+  if (paradas.length === 0) return null;
+  if (paradas.some(paradaAbierta)) return "En ruta";
+  return jornada === "validada" ? "Sin checkout" : null;
+}
+
+function ChipCheckout({ estado }: { estado: EstadoCheckout }) {
+  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${ESTADOS_CHECKOUT[estado]}`}>{estado}</span>;
+}
+
+function TipoCierre({ motivo }: { motivo?: string | null }) {
+  return (
+    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${motivo ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"}`}>
+      {motivo ? `Incidente: ${MOTIVOS_CIERRE[motivo] || motivo}` : "Normal"}
+    </span>
+  );
+}
+
+function DetalleCierre({ row, pedidos }: { row: Solicitud; pedidos: PedidoDia[] }) {
+  const manana = pedidos.filter((pedido) => pedido.repartidor?.id === row.repartidor?.id
+    && pedido.estado_entrega !== "entregado" && !["entregado", "cancelado"].includes(pedido.estado));
+  return (
+    <div className="space-y-2">
+      <p><TipoCierre motivo={row.motivo} /></p>
+      {row.nota ? <p className="break-words"><span className="font-semibold">Descripción:</span> {row.nota}</p> : null}
+      {row.motivo ? (
+        <div>
+          <p className="font-semibold">{manana.length ? `Pedidos que pasarán a mañana (${manana.length})` : "No quedan pedidos para pasar a mañana."}</p>
+          {manana.length ? (
+            <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-5 text-sm">
+              {manana.map((pedido) => <li key={pedido.id}>{pedido.numero_pedido} · {pedido.cliente || "Sin cliente"}</li>)}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function MonitorRepartidores({
   pedidos,
   solicitudes,
@@ -541,7 +603,8 @@ function MonitorRepartidores({
     const enRuta = paradas.some((pedido) => pedido.estado_entrega !== "entregado" && pedido.estado !== "entregado");
     const pideAtencion = solicitudes.some((solicitud) => solicitud.tipo === "soporte" && solicitud.alerta !== false && solicitud.repartidor?.id === id);
     const ciudadNombre = cities.find((city) => city.id === paradas.find((pedido) => pedido.ciudad_id)?.ciudad_id)?.nombre;
-    return { paradas, actual, checkIn, aprobaciones, velocidad, fotos, cierres, agente, telefonoRepartidor, fallos, enRuta, pideAtencion, ciudadNombre };
+    const sinCheckout = estadoCheckout(pedidos, solicitudes, depositos, id, nombre) === "Sin checkout";
+    return { paradas, actual, checkIn, aprobaciones, velocidad, fotos, cierres, agente, telefonoRepartidor, fallos, enRuta, pideAtencion, ciudadNombre, sinCheckout };
   };
 
   return (
@@ -575,6 +638,7 @@ function MonitorRepartidores({
                   <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">
                     {nombre}
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.enRuta ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}>{row.enRuta ? "En ruta" : "Sin entregas"}</span>
+                    {row.sinCheckout ? <ChipCheckout estado="Sin checkout" /> : null}
                     {row.paradas.some((pedido) => pedido.repartidor?.es_prueba) ? <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-900">Prueba</span> : null}
                     {row.paradas.length >= MAX_PARADAS_DIA ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Saturado</span> : null}
                     {row.pideAtencion ? <span className="h-2 w-2 rounded-full bg-red-500" aria-label="Tiene una incidencia" /> : null}
@@ -994,7 +1058,10 @@ function MonitorRepartidores({
                       <span className="block text-sm text-muted-foreground">{textoCupo(row.paradas.length)}{row.paradas.length >= MAX_PARADAS_DIA ? " · Saturado" : ""}</span>
                     </span>
                   </span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.cierres.length > 0 ? "bg-zinc-200 text-zinc-600" : row.enRuta ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"}`}>{row.cierres.length > 0 ? "Terminó" : row.enRuta ? "En ruta" : "Libre"}</span>
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {row.sinCheckout ? <ChipCheckout estado="Sin checkout" /> : null}
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${row.cierres.length > 0 ? "bg-zinc-200 text-zinc-600" : row.enRuta ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"}`}>{row.cierres.length > 0 ? "Terminó" : row.enRuta ? "En ruta" : "Libre"}</span>
+                  </span>
                 </button>
               );
             })}
@@ -1014,6 +1081,8 @@ function CheckoutDia({
   puede,
   onCerrar,
   onAprobar,
+  onRechazar,
+  abiertoId,
 }: {
   pedidos: PedidoDia[];
   solicitudes: Solicitud[];
@@ -1023,10 +1092,18 @@ function CheckoutDia({
   puede: boolean;
   onCerrar: (id: number) => void;
   onAprobar: (id: number) => void;
+  onRechazar: (id: number) => void;
+  abiertoId: number | null;
 }) {
   const [q, setQ] = useState("");
   const [ciudad, setCiudad] = useState("all");
-  const [elegido, setElegido] = useState<number | null>(null);
+  const [elegido, setElegido] = useState<number | null>(abiertoId);
+  useEffect(() => {
+    if (!abiertoId) return;
+    setQ("");
+    setCiudad("all");
+    setElegido(abiertoId);
+  }, [abiertoId]);
   const [confirmar, setConfirmar] = useState<number | null>(null);
   const [extra, setExtra] = useState<{ id: number; nombre_completo: string }[]>([]);
   useEffect(() => {
@@ -1048,11 +1125,20 @@ function CheckoutDia({
   for (const solicitud of solicitudes) {
     if (solicitud.repartidor) nombres.set(solicitud.repartidor.id, solicitud.repartidor.nombre_completo);
   }
+  for (const deposito of depositos) {
+    if (deposito.repartidor_id && deposito.repartidor) nombres.set(deposito.repartidor_id, deposito.repartidor);
+  }
   const filtro = q.trim().toLowerCase();
+  const orden = Object.keys(ESTADOS_CHECKOUT);
+  const estados = new Map([...nombres].map(([id, nombre]) => [id, estadoCheckout(pedidos, solicitudes, depositos, id, nombre)]));
+  const peso = (id: number) => {
+    const estado = estados.get(id);
+    return estado ? orden.indexOf(estado) : orden.length;
+  };
   const lista = [...nombres.entries()]
     .filter(([, nombre]) => nombre.toLowerCase().includes(filtro))
     .filter(([id]) => ciudad === "all" || extra.some((driver) => driver.id === id) || pedidos.some((pedido) => pedido.repartidor?.id === id && String(pedido.ciudad_id) === ciudad))
-    .sort((a, b) => a[1].localeCompare(b[1], "es"));
+    .sort((a, b) => peso(a[0]) - peso(b[0]) || a[1].localeCompare(b[1], "es"));
   const activo = lista.find(([id]) => id === elegido) ?? null;
   const resto = activo ? lista.filter(([id]) => id !== activo[0]) : lista;
   const cierresDe = (id: number) => solicitudes.filter((row) => row.tipo === "cierre_dia" && row.repartidor?.id === id);
@@ -1081,12 +1167,14 @@ function CheckoutDia({
         const cierres = cierresDe(id);
         const enviado = depositos.find((row) => row.repartidor_id === id || row.repartidor === nombre);
         const jornadaCerrada = enviado?.estado === "cerrada" || (Boolean(enviado) && cierres.length === 0);
+        const estado = estados.get(id);
         return (
           <div className="space-y-4 overflow-hidden rounded-xl border-t-4 border-primary bg-white">
             <div className="flex items-center justify-between gap-3 px-4 py-4">
               <div className="flex items-center gap-3">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{iniciales(nombre)}</span>
                 <p className="text-lg font-semibold">{nombre}</p>
+                {estado ? <ChipCheckout estado={estado} /> : null}
               </div>
               <Button variant="outline" onClick={() => setElegido(null)}>Cerrar</Button>
             </div>
@@ -1094,22 +1182,38 @@ function CheckoutDia({
               {cierres.length === 0 && enviado ? (
                 <div className="space-y-3 rounded-xl bg-white p-4">
                   <p className="font-semibold">{jornadaCerrada ? "El cierre ya se envió y la jornada está cerrada." : "El cierre ya se envió."}</p>
+                  <p><TipoCierre motivo={enviado.motivo_cierre} /></p>
+                  {enviado.nota_cierre ? <p className="break-words"><span className="font-semibold">Descripción:</span> {enviado.nota_cierre}</p> : null}
                   <p>Efectivo a depositar ${formatMoney(enviado.efectivo_a_depositar || 0)}</p>
                   {enviado.comprobante_url ? (
                     <img src={receiptSrc(enviado.comprobante_url)} alt={`Comprobante de ${nombre}`} className="max-h-64 w-full rounded-md object-contain" />
                   ) : null}
                 </div>
-              ) : cierres.length === 0 ? <p>Este repartidor no ha enviado el cierre de hoy.</p> : cierres.map((row) => (
+              ) : cierres.length === 0 ? (
+                estado === "Sin checkout" ? (
+                  <p role="status" className="flex items-center gap-2 rounded-xl border-2 border-red-600 bg-white p-4 font-semibold text-red-700">
+                    <AlertTriangle className="h-5 w-5 shrink-0" /> Terminó sus entregas y no ha enviado el checkout. Su jornada sigue abierta.
+                  </p>
+                ) : <p>{estado === "Cerrado" ? "La jornada de hoy ya está cerrada." : "Este repartidor no ha enviado el cierre de hoy."}</p>
+              ) : cierres.map((row) => (
                 <div key={row.id} data-aviso="1" className="aviso-rojo space-y-3 rounded-xl bg-white p-4">
                   <p><span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">Check-out pendiente</span></p>
+                  <DetalleCierre row={row} pedidos={pedidos} />
                   <p className="font-semibold">Efectivo a depositar ${formatMoney(row.efectivo_a_depositar || 0)}</p>
                   {row.comprobante_url ? (
                     <img src={receiptSrc(row.comprobante_url)} alt={`Comprobante de ${nombre}`} className="max-h-64 w-full rounded-md object-contain" />
                   ) : <p>Este cierre no trae comprobante.</p>}
                   {puede ? (
-                    <Button size="lg" className="h-12 px-8" disabled={busy || !row.comprobante_url} onClick={() => onAprobar(row.id)}>
-                      {busy ? "Aprobando…" : "Aprobar Check-out"}
-                    </Button>
+                    <div className="flex flex-wrap gap-3">
+                      <Button size="lg" className="h-12 px-8" disabled={busy || !row.comprobante_url} onClick={() => onAprobar(row.id)}>
+                        {busy ? "Aprobando…" : "Aprobar Check-out"}
+                      </Button>
+                      {row.motivo ? (
+                        <Button size="lg" variant="outline" className="h-12 border-red-600 px-8 text-red-700" disabled={busy || !row.comprobante_url} onClick={() => onRechazar(row.id)}>
+                          Rechazar Check-out
+                        </Button>
+                      ) : null}
+                    </div>
                   ) : <p>Solo un super admin puede aprobar el check-out.</p>}
                 </div>
               ))}
@@ -1123,7 +1227,10 @@ function CheckoutDia({
       {resto.length === 0 && !activo ? <p>Nadie en ruta hoy.</p> : resto.length > 0 ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {resto.map(([id, nombre]) => {
-            const pendiente = cierresDe(id).length > 0;
+            const cierre = cierresDe(id)[0];
+            const pendiente = Boolean(cierre);
+            const estado = estados.get(id);
+            const deposito = depositos.find((row) => row.repartidor_id === id || row.repartidor === nombre);
             return (
               <button
                 key={id}
@@ -1134,9 +1241,12 @@ function CheckoutDia({
               >
                 <span className="flex items-center gap-3">
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{iniciales(nombre)}</span>
-                  <span className="block font-semibold">{nombre}</span>
+                  <span>
+                    <span className="block font-semibold">{nombre}</span>
+                    {cierre || deposito ? <TipoCierre motivo={cierre ? cierre.motivo : deposito?.motivo_cierre} /> : null}
+                  </span>
                 </span>
-                {pendiente ? <span className="h-2 w-2 rounded-full bg-red-500" aria-label="Cierre por aprobar" /> : null}
+                {estado ? <ChipCheckout estado={estado} /> : null}
               </button>
             );
           })}
@@ -1465,6 +1575,23 @@ const CallCenter = () => {
     }
   };
 
+  const rechazarCierre = async (id: number) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await callCenterService.rechazarCierre(id);
+      toast({ title: "Check-out rechazado", description: "El repartidor sigue con su ruta." });
+      setSolicitudes((rows) => rows.filter((row) => row.id !== id));
+      stream?.dismissAviso(String(id));
+      if (detail?.id === id) dismissDetail();
+      await afterAction();
+    } catch (error) {
+      await afterAction(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const cerrarDirecto = async (id: number) => {
     if (busy) return;
     setBusy(true);
@@ -1608,6 +1735,7 @@ const CallCenter = () => {
   );
 
   const pendientes = solicitudes.filter((row) => row.tipo === "check_in");
+  const cierresPorRevisar = new Set(solicitudes.filter((row) => row.tipo === "cierre_dia").map((row) => row.repartidor?.id ?? `s${row.id}`)).size;
   return (
     <div className="min-h-full bg-slate-50">
     <div className="mx-auto max-w-7xl space-y-6 p-6">
@@ -1645,6 +1773,15 @@ const CallCenter = () => {
           />
         </CollapsibleContent>
       </Collapsible>
+      {cierresPorRevisar > 0 ? (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-red-600 bg-white px-4 py-3">
+          <p className="flex items-center gap-2 font-semibold text-red-700">
+            <AlertTriangle className="h-5 w-5 shrink-0" />
+            {cierresPorRevisar === 1 ? "1 checkout espera revisión" : `${cierresPorRevisar} checkouts esperan revisión`}
+          </p>
+          {tab !== "checkout" ? <Button variant="outline" className="border-red-600 text-red-700" onClick={() => onTab("checkout")}>Revisar checkouts</Button> : null}
+        </div>
+      ) : null}
       <Tabs value={tab} onValueChange={onTab}>
         <div className="overflow-hidden rounded-xl bg-white shadow-sm">
           <TabsList className="flex h-auto w-full justify-start gap-0 overflow-x-auto rounded-none border-b bg-transparent p-0">
@@ -2155,6 +2292,7 @@ const CallCenter = () => {
                   <div>
                     <p className="font-medium">{row.repartidor || "Repartidor"}</p>
                     <p className="text-muted-foreground">Efectivo ${formatMoney(row.efectivo_a_depositar)}</p>
+                    <p className="mt-1"><TipoCierre motivo={row.motivo_cierre} /></p>
                   </div>
                   {row.comprobante_url ? (
                     <button
@@ -2179,6 +2317,7 @@ const CallCenter = () => {
           {detail && detail.tipo === "cierre_dia" && (
             <div className="space-y-3">
               <p>{detail.repartidor?.nombre_completo || "Repartidor"}</p>
+              <DetalleCierre row={detail} pedidos={pedidos} />
               <p>Efectivo a depositar ${formatMoney(detail.efectivo_a_depositar || 0)}</p>
               {detail.comprobante_url ? (
                 <button
@@ -2198,10 +2337,17 @@ const CallCenter = () => {
                 </button>
               ) : null}
               {puedeAutorizarExcepcion() ? (
-                <Button size="lg" className="h-12 px-8" disabled={busy} onClick={() => detail && void aprobarCierre(detail.id)}>
-                  {busy ? <Loader2 className="animate-spin" /> : null}
-                  {busy ? "Aprobando…" : "Aprobar Check-out"}
-                </Button>
+                <div className="flex flex-wrap gap-3">
+                  <Button size="lg" className="h-12 px-8" disabled={busy} onClick={() => detail && void aprobarCierre(detail.id)}>
+                    {busy ? <Loader2 className="animate-spin" /> : null}
+                    {busy ? "Aprobando…" : "Aprobar Check-out"}
+                  </Button>
+                  {detail.motivo ? (
+                    <Button size="lg" variant="outline" className="h-12 border-red-600 px-8 text-red-700" disabled={busy} onClick={() => void rechazarCierre(detail.id)}>
+                      Rechazar Check-out
+                    </Button>
+                  ) : null}
+                </div>
               ) : <p>Solo un super admin puede aprobar el check-out.</p>}
             </div>
           )}
@@ -2345,6 +2491,8 @@ const CallCenter = () => {
             puede={puedeAutorizarExcepcion()}
             onCerrar={(id) => void cerrarDirecto(id)}
             onAprobar={(id) => void aprobarCierre(id)}
+            onRechazar={(id) => void rechazarCierre(id)}
+            abiertoId={solicitudes.find((row) => row.id === avisoId)?.repartidor?.id ?? null}
           />
         </TabsContent>
         <TabsContent value="incidencias" className="mt-0 space-y-6">

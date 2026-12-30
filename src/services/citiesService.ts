@@ -188,6 +188,23 @@ export interface NumeroSoporteClienteResponse {
   };
 }
 
+export interface BotCiudad {
+  id: number;
+  nombre: string;
+  departamento: string;
+  estado_inicial: City['estado_inicial'];
+  bot_activo: boolean;
+  bot_numero_contacto: string | null;
+  numero_soporte_cliente: string | null;
+}
+
+export interface BotConfig {
+  mensaje: string;
+  ciudades: BotCiudad[];
+}
+
+type BotConfigResponse = { success: boolean; data: BotConfig };
+
 // Parámetros de consulta
 export interface CitiesQueryParams {
   activos?: 'true' | 'false';
@@ -239,6 +256,17 @@ class CitiesService {
 
     const url = `${this.baseUrl}?${searchParams.toString()}`;
     return this.makeRequest<CitiesResponse>(url);
+  }
+
+  async getBotConfig(): Promise<BotConfigResponse> {
+    return this.makeRequest<BotConfigResponse>(`${this.baseUrl}/bot`);
+  }
+
+  async saveBotConfig(data: BotConfig): Promise<BotConfigResponse> {
+    return this.makeRequest<BotConfigResponse>(`${this.baseUrl}/bot`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
   }
 
   // Obtener una ciudad por ID
