@@ -31,6 +31,8 @@ import { useToast } from "@/hooks/use-toast";
 import { citiesService, City } from "@/services/citiesService";
 import CreateCityModal from "@/components/modals/CreateCityModal";
 import EditCityModal from "@/components/modals/EditCityModal";
+import BotPorCiudad from "@/components/cities/BotPorCiudad";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ConfirmDeleteModal from "@/components/modals/ConfirmDeleteModal";
 
 const Cities = () => {
@@ -196,6 +198,17 @@ const Cities = () => {
         )}
       </div>
 
+      <Tabs defaultValue="ciudades">
+        <TabsList className="h-auto">
+          <TabsTrigger value="ciudades" className="min-h-11 px-4">Ciudades</TabsTrigger>
+          <TabsTrigger value="bot" className="min-h-11 px-4">Bot por ciudad</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="bot" className="mt-4">
+          <BotPorCiudad />
+        </TabsContent>
+
+        <TabsContent value="ciudades" className="mt-4">
       <Card>
         <CardHeader>
           <CardTitle>Ciudades de Operación</CardTitle>
@@ -347,6 +360,8 @@ const Cities = () => {
           />
         </CardContent>
       </Card>
+        </TabsContent>
+      </Tabs>
 
       <CreateCityModal 
         open={isCreateModalOpen} 

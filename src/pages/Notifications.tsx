@@ -449,7 +449,8 @@ const Notifications = () => {
                     <Card
                       className={cn(
                         "cursor-pointer transition-all hover:shadow-md",
-                        !notification.read && "bg-primary/5 border-primary/20 ring-1 ring-primary/10"
+                        !notification.read && "bg-primary/5 border-primary/20 ring-1 ring-primary/10",
+                        notification.cierrePendiente && "border-2 border-red-600"
                       )}
                       onClick={() => handleNotificationClick(notification)}
                     >
@@ -465,6 +466,9 @@ const Notifications = () => {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-start justify-between gap-4 mb-2">
                               <div className="flex-1">
+                                {notification.cierrePendiente && (
+                                  <p className="mb-1.5"><span className="inline-block rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">Urgente: revisa este checkout</span></p>
+                                )}
                                 <div className="flex items-center gap-2 mb-1">
                                   <h3 className={cn(
                                     "text-lg font-semibold",

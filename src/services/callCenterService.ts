@@ -91,6 +91,7 @@ export type PedidoDia = {
   numero_pedido: string;
   estado: string;
   estado_entrega: string;
+  jornada_estado?: string;
   modificado?: boolean;
   cliente: string | null;
   cliente_id?: number | null;
@@ -183,6 +184,8 @@ export type DepositoRuta = {
   estado?: string | null;
   efectivo_a_depositar: number;
   comprobante_url: string | null;
+  motivo_cierre?: string | null;
+  nota_cierre?: string | null;
 };
 
 export type ActividadDisponible = {
@@ -296,6 +299,9 @@ export const callCenterService = {
     body: JSON.stringify({ fkid_repartidor }),
   }),
   liberarCierre: (id: number) => request<{ cerrada: boolean; cerrado_por_nombre: string | null }>(`/call-center/solicitudes/${id}/liberar-cierre`, {
+    method: 'POST',
+  }),
+  rechazarCierre: (id: number) => request<{ rechazado: boolean }>(`/call-center/solicitudes/${id}/rechazar-cierre`, {
     method: 'POST',
   }),
   permitirOmitir: (repartidorId: number, puede_omitir: boolean) => request<{ id: number; puede_omitir: boolean }>(`/call-center/repartidores/${repartidorId}/puede-omitir`, {
