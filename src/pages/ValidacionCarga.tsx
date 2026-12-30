@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmCloseDialog, useConfirmClose } from "@/components/ConfirmClose";
+import { AlertaFotoPantalla } from "@/components/AlertaFotoPantalla";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
@@ -302,6 +303,8 @@ const ValidacionCarga = ({ solicitudId: solicitudIdProp, embedded = false, onBac
         </div>
         <Button variant="outline" onClick={leave}>Volver</Button>
       </div>
+
+      <AlertaFotoPantalla evidencias={solicitud.evidencias} />
 
       <Card>
         <CardHeader>

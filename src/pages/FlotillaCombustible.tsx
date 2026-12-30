@@ -10,6 +10,7 @@ import {
   Loader2,
   Receipt,
   Repeat,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +78,7 @@ function primerDiaMesMexico() {
 }
 
 const TONO_ALERTA: Record<string, string> = {
+  SCREEN_CAPTURE: "bg-red-100 text-red-950",
   REUSED_IMAGE: "bg-red-100 text-red-950",
   DUPLICATE_RECEIPT: "bg-red-100 text-red-950",
   FUEL_BELOW_MIN: "bg-red-100 text-red-950",
@@ -92,6 +94,7 @@ const TONO_ALERTA: Record<string, string> = {
 };
 
 const ICONO_ALERTA: Record<string, LucideIcon> = {
+  SCREEN_CAPTURE: Smartphone,
   REUSED_IMAGE: Copy,
   DUPLICATE_RECEIPT: Receipt,
   FUEL_BELOW_MIN: ArrowDown,
@@ -107,6 +110,7 @@ const ICONO_ALERTA: Record<string, LucideIcon> = {
 };
 
 const ORDEN_ALERTA = [
+  "SCREEN_CAPTURE",
   "FUEL_BELOW_MIN",
   "FUEL_ABOVE_MAX",
   "TICKET_TIME_MISMATCH",
@@ -122,6 +126,7 @@ const ORDEN_ALERTA = [
 ];
 
 const ETIQUETA_FILA: Record<string, string> = {
+  SCREEN_CAPTURE: "Foto de pantalla",
   FUEL_BELOW_MIN: "Inferior al presupuesto",
   FUEL_ABOVE_MAX: "Superior al presupuesto",
   TICKET_TIME_MISMATCH: "Fuera de tiempo",
@@ -137,6 +142,7 @@ const ETIQUETA_FILA: Record<string, string> = {
 };
 
 const TITULO_ALERTA: Record<string, string> = {
+  SCREEN_CAPTURE: "Posible foto de una pantalla",
   REUSED_IMAGE: "Foto repetida",
   DUPLICATE_RECEIPT: "Ticket repetido",
   FUEL_BELOW_MIN: "Importe menor",
@@ -168,6 +174,17 @@ function dinero(valor: number | null | undefined) {
   return `$${valor.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+// De la foto de inicio solo se arrastra la alerta de pantalla.
+function conAlertaInicio({ odometro, combustible }: FlotillaFila): LecturaEvidencia | null {
+  const pantalla = odometro?.alertas?.find((alerta) => alerta.codigo === "SCREEN_CAPTURE");
+  if (!odometro || !pantalla) return combustible;
+  const inicio = { ...pantalla, mensaje: `Inicio de la jornada: ${pantalla.mensaje}` };
+  const cierre = (combustible?.alertas || []).map((alerta) =>
+    alerta.codigo === "SCREEN_CAPTURE" ? { ...alerta, mensaje: `Cierre de la jornada: ${alerta.mensaje}` } : alerta,
+  );
+  return { ...(combustible || odometro), alertas: [inicio, ...cierre] };
+}
+
 function resumenFila(carga: LecturaEvidencia | null) {
   if (!carga) return "Sin ticket";
   const codigos = (carga.alertas || []).map((alerta) => alerta.codigo);
@@ -191,6 +208,7 @@ function coincideAlerta(carga: LecturaEvidencia | null, filtro: string) {
   const codigos = new Set(
     (carga?.alertas || []).map((alerta) => alerta.codigo),
   );
+  if (filtro === "pantalla") return codigos.has("SCREEN_CAPTURE");
   if (filtro === "inferior") return codigos.has("FUEL_BELOW_MIN");
   if (filtro === "superior") return codigos.has("FUEL_ABOVE_MAX");
   if (filtro === "tiempo") {
@@ -208,6 +226,7 @@ function coincideAlerta(carga: LecturaEvidencia | null, filtro: string) {
     );
   }
   if (filtro === "ilegible") {
+    if (codigos.has("SCREEN_CAPTURE")) return codigos.has("UNREADABLE");
     return (
       codigos.has("UNREADABLE") ||
       carga?.estado === "rechazada" ||
@@ -375,15 +394,16 @@ export default function FlotillaCombustible() {
       filas.filter((fila) => {
         if (ciudadId !== "todas" && String(fila.ciudadId) !== ciudadId)
           return false;
-        return coincideAlerta(fila.combustible, alerta);
+        return coincideAlerta(["sin ticket", "ilegible"].includes(alerta) ? fila.combustible : conAlertaInicio(fila), alerta);
       }),
     [filas, ciudadId, alerta],
   );
 
   const fuera = visibles.filter(
-    (fila) => resumenFila(fila.combustible) !== "Correcto",
+    (fila) => resumenFila(conAlertaInicio(fila)) !== "Correcto",
   ).length;
   const cargaAbierta = abierta?.combustible;
+  const revisionAbierta = abierta ? conAlertaInicio(abierta) : null;
   const fotoInicio = fotoSrc(abierta?.odometro?.url);
   const fotoCierre = fotoSrc(cargaAbierta?.url);
   const fotoModal =
@@ -560,6 +580,7 @@ export default function FlotillaCombustible() {
                   Sin coincidencia en Odómetro
                 </SelectItem>
                 <SelectItem value="ilegible">Ticket Ilegible</SelectItem>
+                <SelectItem value="pantalla">Foto de pantalla</SelectItem>
                 <SelectItem value="sin ticket">Sin Ticket</SelectItem>
               </SelectContent>
             </Select>
@@ -589,7 +610,7 @@ export default function FlotillaCombustible() {
                 </TableHeader>
                 <TableBody>
                   {visibles.map((fila) => {
-                    const resultado = resumenFila(fila.combustible);
+                    const resultado = resumenFila(conAlertaInicio(fila));
                     return (
                       <TableRow
                         key={`${fila.repartidorId}-${fila.fecha}`}
@@ -660,12 +681,12 @@ export default function FlotillaCombustible() {
                 <div className="pr-8">
                   <Badge
                     variant={
-                      resumenFila(cargaAbierta) === "Correcto"
+                      resumenFila(revisionAbierta) === "Correcto"
                         ? "outline"
                         : "destructive"
                     }
                   >
-                    {resumenFila(cargaAbierta)}
+                    {resumenFila(revisionAbierta)}
                   </Badge>
                 </div>
                 <SheetTitle className="text-xl">
@@ -691,13 +712,13 @@ export default function FlotillaCombustible() {
                     onAbrir={() => setFotoGrande("cierre")}
                   />
                 </div>
-                {(cargaAbierta?.alertas || []).length ? (
+                {(revisionAbierta?.alertas || []).length ? (
                   <div className="space-y-2">
-                    {cargaAbierta!.alertas!.map((item) => {
+                    {revisionAbierta!.alertas!.map((item, index) => {
                       const Icono = ICONO_ALERTA[item.codigo] || EyeOff;
                       return (
                         <div
-                          key={item.codigo}
+                          key={`${item.codigo}-${index}`}
                           className={`flex items-center gap-3 rounded-xl px-4 py-3 ${TONO_ALERTA[item.codigo] || "bg-amber-100 text-amber-950"}`}
                         >
                           <div className="min-w-0">
