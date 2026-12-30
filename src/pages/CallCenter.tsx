@@ -39,6 +39,7 @@ import { MAX_PARADAS_DIA, textoCupo } from "@/lib/agenda";
 import { textoVentana } from "@/services/ordersService";
 import { descargarHoja, hojaDesdeParadas } from "@/lib/hojaRuta";
 import { MapaRutaEnVivo } from "@/components/MapaRutaEnVivo";
+import { AlertaFotoPantalla } from "@/components/AlertaFotoPantalla";
 
 const TIPO: Record<string, string> = {
   check_in: "Check-in",
@@ -471,6 +472,7 @@ function DetalleCierre({ row, pedidos }: { row: Solicitud; pedidos: PedidoDia[] 
   return (
     <div className="space-y-2">
       <p><TipoCierre motivo={row.motivo} /></p>
+      <AlertaFotoPantalla evidencias={row.evidencias} />
       {row.nota ? <p className="break-words"><span className="font-semibold">Descripción:</span> {row.nota}</p> : null}
       {row.motivo ? (
         <div>
@@ -2312,7 +2314,7 @@ const CallCenter = () => {
       </Card>
 
       <Dialog open={detail != null} onOpenChange={(open) => { if (!open) dismissDetail(); }}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{detail ? TIPO[detail.tipo] : ""}</DialogTitle></DialogHeader>
           {detail && detail.tipo === "cierre_dia" && (
             <div className="space-y-3">
