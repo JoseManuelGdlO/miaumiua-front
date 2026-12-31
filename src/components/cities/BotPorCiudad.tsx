@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -159,6 +159,7 @@ const BotPorCiudad = () => {
                         checked={ciudad.bot_activo}
                         disabled={!editable}
                         aria-label={`Bot de ${ciudad.nombre}`}
+                        aria-describedby={ciudad.bot_activo ? undefined : `bot-aviso-${ciudad.id}`}
                         onCheckedChange={(bot_activo) => cambiar(ciudad.id, { bot_activo })}
                       />
                       <span className={ciudad.bot_activo ? "text-foreground" : "font-medium text-destructive"}>
@@ -182,6 +183,12 @@ const BotPorCiudad = () => {
                       />
                       {error && <p id={`bot-numero-error-${ciudad.id}`} className="text-sm text-destructive">{error}</p>}
                     </div>
+                    {!ciudad.bot_activo && (
+                      <p id={`bot-aviso-${ciudad.id}`} className="flex items-start gap-2 text-sm text-foreground md:col-span-3">
+                        <Truck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        Los clientes con entrega en la ruta del día seguirán recibiendo los avisos y el código de su pedido.
+                      </p>
+                    )}
                   </li>
                 );
               })}
