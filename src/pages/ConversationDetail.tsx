@@ -22,6 +22,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import WhatsAppMessageStatus from "@/components/WhatsAppMessageStatus";
 import { ImagePlus } from "lucide-react";
+import { conversationDetailBackPath } from "@/lib/sidebar-destino.mjs";
 
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -321,7 +322,7 @@ const ConversationDetail = () => {
           <AlertDescription className="text-destructive">No tienes permisos para ver conversaciones.</AlertDescription>
         </Alert>
         <div className="mt-4">
-          <Button variant="outline" onClick={() => navigate(-1)}>Volver</Button>
+          <Button variant="outline" onClick={() => navigate(conversationDetailBackPath())}>Volver</Button>
         </div>
       </div>
     );
@@ -335,7 +336,7 @@ const ConversationDetail = () => {
           <p className="text-muted-foreground">ID: {id}</p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <Button variant="outline" onClick={() => navigate(-1)}>Volver</Button>
+          <Button variant="outline" onClick={() => navigate(conversationDetailBackPath())}>Volver</Button>
         </div>
       </div>
 

@@ -49,6 +49,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { authService } from "@/services/authService";
 import { callCenterService } from "@/services/callCenterService";
+import { destinoMenu } from "@/lib/sidebar-destino.mjs";
 import miauMiauLogo from "/lovable-uploads/9f868334-2970-46f8-a783-9ab32ecc297b.png";
 
 type MenuItem = {
@@ -176,11 +177,7 @@ export function AppSidebar() {
     flyoutTimer.current = window.setTimeout(() => setFlyout(null), 150);
   };
 
-  const destino = (url?: string) => {
-    if (!url || url === "/dashboard") return "/dashboard";
-    const aviso = avisosCola.find((item) => item.ruta.startsWith(url));
-    return aviso?.ruta || url;
-  };
+  const destino = (url?: string) => destinoMenu(url, avisosCola);
   const tieneAviso = (url?: string) => Boolean(url && url !== "/dashboard" && (avisosCola.some((item) => item.ruta.startsWith(url)) || (url === "/dashboard/call-center" && pendientesCall > 0)));
   const isActive = (path: string) => currentPath === path;
   const isGroupActive = (submenu: any[]) => 
